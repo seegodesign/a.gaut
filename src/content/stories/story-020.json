@@ -1,0 +1,21 @@
+{
+  "slug": "story-020",
+  "title": "Story 20",
+  "description": "",
+  "date": "",
+  "publisher": "",
+  "designer": "",
+  "client": "",
+  "order": 20,
+  "cover": {
+    "image": "/uploads/fredericmagazine_1776193261_3875251898371201067_38402447939.jpg",
+    "alt": ""
+  },
+  "images": [
+    {
+      "image": "/uploads/fredericmagazine_1776193261_3875251898371201067_38402447939.jpg",
+      "alt": "",
+      "caption": ""
+    }
+  ]
+}

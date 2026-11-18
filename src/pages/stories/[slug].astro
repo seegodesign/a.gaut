@@ -1,0 +1,14 @@
+---
+import PortfolioPage from '../../components/PortfolioPage.astro'
+import { prepareStories } from '../../lib/stories.js'
+
+export function getStaticPaths() {
+  const files = import.meta.glob('../../content/stories/*.json', { eager: true, import: 'default' })
+  return prepareStories(Object.values(files)).map((story) => ({
+    params: { slug: story.slug },
+    props: { initialStorySlug: story.slug },
+  }))
+}
+---
+
+<PortfolioPage initialStorySlug={Astro.props.initialStorySlug} />

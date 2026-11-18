@@ -1,0 +1,21 @@
+{
+  "slug": "story-004",
+  "title": "Story 04",
+  "description": "",
+  "date": "",
+  "publisher": "",
+  "designer": "",
+  "client": "",
+  "order": 4,
+  "cover": {
+    "image": "/uploads/artofinteriors_1771942500_3839436776553667630_1150551359.jpg",
+    "alt": ""
+  },
+  "images": [
+    {
+      "image": "/uploads/artofinteriors_1771942500_3839436776553667630_1150551359.jpg",
+      "alt": "",
+      "caption": ""
+    }
+  ]
+}

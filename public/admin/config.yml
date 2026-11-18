@@ -211,44 +211,72 @@ singletons:
         default: adrian@agaut.com
 
 collections:
-  - name: gallery
-    label: Gallery
+  - name: stories
+    label: Stories
+    label_singular: Story
     icon: photo_library
-    files:
-      - name: images
-        label: Gallery Images
-        file: /src/content/gallery.json
-        format: json
+    folder: /src/content/stories
+    create: true
+    format: json
+    extension: json
+    slug: '{{fields.slug}}'
+    preview_path: stories/{{fields.slug}}/
+    identifier_field: title
+    thumbnail: cover.image
+    reorder: true
+    fields:
+      - { name: title, label: Title, widget: string }
+      - name: slug
+        label: Slug
+        widget: string
+        pattern: ['^[a-z0-9]+(?:-[a-z0-9]+)*$', 'Use lowercase letters, numbers, and hyphens.']
+        hint: Unique story identifier. Keep this stable when changing the title.
+      - { name: description, label: Description, widget: text, required: false }
+      - name: date
+        label: Date
+        widget: datetime
+        date_format: YYYY-MM-DD
+        time_format: false
+        format: YYYY-MM-DD
+        required: false
+      - { name: publisher, label: Publisher, widget: string, required: false }
+      - { name: designer, label: Designer, widget: string, required: false }
+      - { name: client, label: Client, widget: string, required: false }
+      - name: cover
+        label: Cover Photo
+        widget: object
         fields:
-          - name: images
-            label: Gallery Images
-            label_singular: Image
-            widget: list
-            min: 1
-            collapsed: true
-            allow_reorder: true
-            thumbnail: image
-            hint: Drag images by their reorder handle to set the order used by the gallery.
-            fields:
-              - name: image
-                label: Image
-                widget: image
-              - name: caption
-                label: Project Caption
-                widget: string
-                required: false
-                hint: Optional text shown near the bottom edge when this image is opened.
+          - { name: image, label: Image, widget: image }
+          - { name: alt, label: Image Description, widget: string, required: false }
+      - name: images
+        label: Story Gallery
+        label_singular: Image
+        widget: list
+        min: 1
+        collapsed: true
+        allow_reorder: true
+        thumbnail: image
+        hint: The saved order is used inside this story. Include the cover here if it should also appear in the story gallery.
+        fields:
+          - { name: image, label: Image, widget: image }
+          - { name: alt, label: Image Description, widget: string, required: false }
+          - { name: caption, label: Caption, widget: string, required: false }
+
+  - name: gallery
+    label: Gallery Settings
+    icon: settings
+    files:
       - name: behavior
         label: Gallery Behavior
         file: /src/content/gallery-settings.json
         format: json
         fields:
           - name: randomizePhotoOrder
-            label: Randomize Photo Order
+            label: Randomize Story Order
             widget: boolean
             default: false
             required: false
-            hint: Ignore the curated gallery order and shuffle the photos whenever the site loads.
+            hint: Ignore the curated story order and shuffle story covers whenever the site loads. Images inside each story keep their saved order.
           - name: enableAutoScroll
             label: Auto-Scroll Gallery
             widget: boolean

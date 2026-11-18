@@ -1,0 +1,21 @@
+{
+  "slug": "story-012",
+  "title": "Story 12",
+  "description": "",
+  "date": "",
+  "publisher": "",
+  "designer": "",
+  "client": "",
+  "order": 12,
+  "cover": {
+    "image": "/uploads/a_gaut_1781259716_3917812920738724540_26951807.jpg",
+    "alt": ""
+  },
+  "images": [
+    {
+      "image": "/uploads/a_gaut_1781259716_3917812920738724540_26951807.jpg",
+      "alt": "",
+      "caption": ""
+    }
+  ]
+}

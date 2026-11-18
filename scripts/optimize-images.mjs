@@ -36,11 +36,11 @@ async function findImages(directory) {
   return files.flat()
 }
 
-async function optimizeImage(inputPath) {
+async function optimizeImage(inputPath, thumbnail = false) {
   const relativePath = path.relative(uploadsDirectory, inputPath)
   // Retaining the original extension before `.avif` prevents two source files
   // such as `photo.jpg` and `photo.png` from producing the same output name.
-  const outputPath = path.join(outputDirectory, `${relativePath}.avif`)
+  const outputPath = path.join(outputDirectory, `${relativePath}${thumbnail ? '.thumb' : ''}.avif`)
 
   const inputStats = await stat(inputPath)
   try {
@@ -61,13 +61,13 @@ async function optimizeImage(inputPath) {
   await sharp(inputPath)
     .rotate()
     .resize({
-      width: 2400,
-      height: 2400,
+      width: thumbnail ? 360 : 2400,
+      height: thumbnail ? 360 : 2400,
       fit: 'inside',
       withoutEnlargement: true,
     })
     .avif({
-      quality: 60,
+      quality: thumbnail ? 48 : 60,
       effort: 4,
       chromaSubsampling: '4:4:4',
     })
@@ -101,19 +101,21 @@ const images = await findImages(uploadsDirectory)
 // Limit parallel encodes so builds remain dependable on small CI machines.
 let nextImageIndex = 0
 const results = []
+const thumbnails = []
 const workerCount = Math.min(4, images.length)
 const workers = Array.from({ length: workerCount }, async () => {
   while (nextImageIndex < images.length) {
     const imageIndex = nextImageIndex
     nextImageIndex += 1
     results[imageIndex] = await optimizeImage(images[imageIndex])
+    thumbnails[imageIndex] = await optimizeImage(images[imageIndex], true)
   }
 })
 
 await Promise.all(workers)
 
 // Remove generated images whose CMS originals have since been deleted.
-const expectedOutputs = new Set(results.map((result) => result.outputPath))
+const expectedOutputs = new Set([...results, ...thumbnails].map((result) => result.outputPath))
 const existingOutputs = await findImages(outputDirectory)
 await Promise.all(existingOutputs.map((outputPath) => (
   expectedOutputs.has(outputPath) ? undefined : rm(outputPath)

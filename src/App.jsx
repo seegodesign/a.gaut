@@ -3,7 +3,9 @@ import Scene from './components/Scene.jsx'
 // App is the top-level React component. More pages or shared UI could be
 // added here later; for now, the whole application is the gallery scene.
 export default function App({
-  images,
+  stories,
+  siteTitle,
+  initialStorySlug,
   introDuration,
   randomizePhotoOrder,
   enableAutoScroll,
@@ -18,7 +20,9 @@ export default function App({
 }) {
   return (
     <Scene
-      images={images}
+      stories={stories}
+      siteTitle={siteTitle}
+      initialStorySlug={initialStorySlug}
       introDuration={introDuration}
       randomizePhotoOrder={randomizePhotoOrder}
       enableAutoScroll={enableAutoScroll}

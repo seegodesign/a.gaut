@@ -39,19 +39,41 @@ CMS content is split by responsibility:
   subhead and its animation setting, and Instagram URL.
 - `src/content/appearance.json`: site-wide Google Font selection plus shared
   background gradient colors and opacity.
-- `src/content/gallery.json`: gallery images, order, and optional captions.
+- `src/content/stories/*.json`: one document per story, including title, stable
+  slug, description, Date, Publisher, Designer, Client, cover image, and ordered
+  gallery images with alt text and optional captions.
 - `src/content/gallery-settings.json`: gallery ordering, auto-scroll, background
   overlay opacity, edge fade, and visual effects.
 - `src/content/seo-social.json`: search metadata and social sharing image.
 - `src/content/contact.json`: representation and contact-page details.
 
 In Sveltia, Site Identity, Appearance, Search & Sharing, and Contact Page are singleton
-pages that open directly from the sidebar. Gallery remains a collection because
-its image editor and behavior settings are separate files.
+pages. Stories is an entry collection: create a story, choose its cover, add
+credits, and arrange its images. Gallery Settings contains the separate behavior
+settings.
 
-Gallery images can be reordered with the drag handle in the CMS image list.
-The saved order is used on the site unless **Randomize Photo Order** is enabled
-under Gallery Behavior.
+Drag stories in the collection's reorder mode to curate the homepage order;
+Sveltia saves an `order` value in each story. **Randomize Story Order** shuffles
+homepage covers only. Each story's image list always retains its curated order.
+The existing `randomizePhotoOrder` setting key is retained for compatibility.
+
+Date is stored as `YYYY-MM-DD`; Date, Publisher, Designer, Client, and description
+are optional. Image descriptions provide alt text. A cover appears inside the
+story only when it is also included in that story's image list. Slugs must be
+unique, lowercase, and hyphen-separated; keep them stable when editing titles.
+
+Every story has a public URL at `/stories/<slug>/`. Astro generates each story
+route during the build, including its title, canonical URL, and social preview.
+Opening a cover navigates with Astro's client router;
+the React island persists so the WebGL canvas, gallery position, and loaded
+textures survive. Back and Forward synchronize the viewer with the current URL.
+Closing a story navigates to `/`. Opening a shared URL or refreshing a story
+opens that story directly. Renaming a slug changes its public URL.
+
+The initial migration creates one story per former gallery image, preserving
+image order and captions. Story names are placeholders and credits are blank;
+edit these and group images into their actual projects in the CMS. Original
+uploads stay in the shared media library.
 
 The Appearance page accepts any exact family name listed on Google Fonts. The
 site loads that family through the Google Fonts CSS API and falls back to its
@@ -82,13 +104,19 @@ deleted originals are cleaned up automatically.
 
 Current AVIF settings are defined near the top of
 `scripts/optimize-images.mjs`: a 2400 px maximum edge, quality 60, and full
-chroma sampling. The gallery uses the optimized URL, while the CMS and social
+chroma sampling. Thumbnails use a 360 px maximum edge at quality 48 and are
+saved beside the main derivative as `photo.jpg.thumb.avif`. The gallery uses the optimized URL, while the CMS and social
 sharing metadata continue to use the original upload URL.
 
 ### Lazy texture loading
 
 The browser does not download the entire gallery at once. `Scene.jsx` requests
 textures near the current camera position and preloads a small distance ahead.
+The story thumbnail grid uses separate 360 px AVIF derivatives, loaded lazily.
+Only the selected story photograph is loaded at full size; the preceding image
+remains visible until the next one has decoded. Reduced-motion visitors get
+immediate image changes and no cover expansion.
+
 Loaded textures stay cached for smooth return visits through the infinite loop,
 and an image selected with the keyboard is requested immediately.
 
@@ -96,11 +124,18 @@ and an image selected with the keyboard is requested immediately.
 
 - Scroll, swipe, or trackpad horizontally to move through the gallery.
 - Click and drag to scrub the gallery; a fast release throws it with momentum.
-- Click or tap a photograph to open it and reveal its optional caption.
-- Click the active photograph or empty space to close it.
-- Press `Left Arrow` or `Right Arrow` to move between photographs.
-- Press `Escape` to close the active photograph.
-- Scrolling automatically closes the active photograph.
+- Click or tap a cover to open its full-page story. The cover moves into the
+  photograph area while metadata and the thumbnail grid appear beside it.
+- Select a thumbnail, click the main photograph, or use `Left Arrow`/`Right Arrow`
+  to move through the story. Images crossfade after decoding.
+- Press `Escape` or choose Index to return to the gallery at its previous position.
+- On desktop, thumbnails and metadata occupy a quarter of the layout; the main
+  photograph occupies the remaining three quarters. On phones the photograph
+  appears above the thumbnail grid and metadata.
+- Story links are available to keyboard and screen-reader navigation without
+  adding visible controls to the homepage.
+- Outside the viewer, `Left Arrow`/`Right Arrow` selects a story cover.
+- The viewer traps focus and pauses automatic gallery movement while open.
 - When enabled in Site Settings, auto-scroll advances the gallery until a
   photograph is opened and resumes after it is closed. Mouse position controls
   its direction and speed: left reverses, center stops, and right advances. The

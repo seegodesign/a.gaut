@@ -13,3 +13,8 @@ export function getOptimizedUploadPath(sourcePath) {
 
   return `/optimized${sourcePath}.avif`
 }
+
+export function getThumbnailUploadPath(sourcePath) {
+  const optimized = getOptimizedUploadPath(sourcePath)
+  return optimized === sourcePath ? sourcePath : optimized.replace(/\.avif$/, '.thumb.avif')
+}

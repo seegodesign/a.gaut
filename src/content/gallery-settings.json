@@ -1,5 +1,5 @@
 {
-  "randomizePhotoOrder": true,
+  "randomizePhotoOrder": false,
   "enableAutoScroll": true,
   "autoScrollSpeed": 10,
   "enablePhotoFloating": false,
@@ -7,6 +7,6 @@
   "enableDepthOfField": false,
   "bokehStrength": 2.2,
   "backgroundOverlayOpacity": 0.9,
-  "enableScrollMotionBlur": true,
+  "enableScrollMotionBlur": false,
   "enableCarouselEdgeFade": false
 }

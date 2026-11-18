@@ -11,6 +11,10 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { DepthOfField, EffectComposer } from '@react-three/postprocessing'
 import Lenis from 'lenis'
 import * as THREE from 'three'
+import StoryViewer from './StoryViewer.jsx'
+import { useStoryNavigation } from '../hooks/useStoryNavigation.js'
+import { getStoryPath } from '../lib/storyRoutes.js'
+import { restoreStoryCover } from '../lib/storyTransitions.js'
 
 // Three.js uses its own 3D coordinate system. The camera sits at z = 12 and
 // looks toward the gallery. Each lane gives photos a height and 3D position.
@@ -221,7 +225,7 @@ function GalleryPlanes({
   onPreloadProgress,
 }) {
   const gl = useThree((state) => state.gl)
-  // Astro reads this list from the CMS-managed gallery.json file.
+  // Astro supplies the covers from the CMS-managed story documents.
   const textureUrls = useMemo(
     () => images.map((entry) => encodeURI(entry.image)),
     [images],
@@ -270,15 +274,18 @@ function GalleryPlanes({
       const focusDimUniform = new THREE.Uniform(0)
       material.userData.depthBrightnessUniform = depthBrightnessUniform
       material.userData.focusDimUniform = focusDimUniform
+      const storyOpacityUniform = new THREE.Uniform(1)
+      material.userData.storyOpacityUniform = storyOpacityUniform
       const edgeFadeWidthUniform = new THREE.Uniform(0)
       const viewportWidthUniform = new THREE.Uniform(1)
       material.userData.edgeFadeWidthUniform = edgeFadeWidthUniform
       material.userData.viewportWidthUniform = viewportWidthUniform
 
       material.onBeforeCompile = (shader) => {
-        let uniformDeclarations = 'uniform float galleryFocusDim;\n'
+        let uniformDeclarations = 'uniform float galleryFocusDim;\nuniform float galleryStoryOpacity;\n'
         let mapFragment = '#include <map_fragment>'
         shader.uniforms.galleryFocusDim = focusDimUniform
+        shader.uniforms.galleryStoryOpacity = storyOpacityUniform
 
         if (enableScrollMotionBlur) {
           // Blur samples remain inside this photo's texture. Clamping the UVs
@@ -319,13 +326,14 @@ function GalleryPlanes({
         // this out of the depth graph prevents a moving photo from ever
         // crossing through a fading scrim.
         mapFragment += '\ndiffuseColor.rgb *= 1.0 - galleryFocusDim;'
+        mapFragment += '\ndiffuseColor.a *= galleryStoryOpacity;'
         shader.fragmentShader = `${uniformDeclarations}${shader.fragmentShader}`.replace(
           '#include <map_fragment>',
           mapFragment,
         )
       }
       material.customProgramCacheKey = () => (
-        `gallery-material-${enableScrollMotionBlur ? 'blur' : 'sharp'}-${enableDepthDarkening ? 'depth' : 'flat'}-${enableCarouselEdgeFade ? 'edgefade' : 'solid'}-v3`
+        `gallery-material-${enableScrollMotionBlur ? 'blur' : 'sharp'}-${enableDepthDarkening ? 'depth' : 'flat'}-${enableCarouselEdgeFade ? 'edgefade' : 'solid'}-v4`
       )
 
       return material
@@ -340,6 +348,11 @@ function GalleryPlanes({
     depthWrite: false,
     toneMapped: false,
   }), [])
+
+  useLayoutEffect(() => {
+    motionRef.current.restoreStoryCover = (slug) => restoreStoryCover(materials, images, slug)
+    return () => { motionRef.current.restoreStoryCover = null }
+  }, [images, materials, motionRef])
 
   const reportPreloadProgress = useCallback(() => {
     const plannedTextures = initialPreloadRef.current
@@ -522,13 +535,18 @@ function GalleryPlanes({
         ? 1
         : THREE.MathUtils.damp(material.opacity, 1, 7, delta)
 
-      // Return to the simplest solid material after the short fade finishes.
-      if (material.opacity > 0.995 && material.transparent && !enableCarouselEdgeFade) {
-        material.opacity = 1
-        material.transparent = false
-        material.needsUpdate = true
-      }
+      // Keep the blend mode stable through entry and exit. Changing between
+      // opaque and transparent here can reorder overlapping photographs.
+      const active = images[textureIndex].story.slug === motionRef.current.storySlug
+      const { storyOpen, storyLeaving, storyBridgeReady } = motionRef.current
+      const visible = !storyOpen || (storyLeaving && !active) || (active && !storyBridgeReady)
+      const uniform = material.userData.storyOpacityUniform
+      uniform.value = reducedMotion ? Number(visible)
+        : THREE.MathUtils.damp(uniform.value, Number(visible), active ? 18 : 6, delta)
     })
+
+    // Hold the photographed cover in place behind the editorial transition.
+    if (motionRef.current.storyOpen) return
 
     // Ambient floating needs continuous frames. When it is disabled, the
     // gallery can stop updating meshes after they return to their resting positions.
@@ -712,8 +730,30 @@ function GalleryPlanes({
               return
             }
 
-            setSelectedKey(item.textureIndex)
-            onFocusPlane(item.baseX, layout.cycleWidth)
+            // Project this exact loop copy before the camera or mesh moves.
+            // The HTML story image uses these bounds to continue its motion.
+            const mesh = event.object
+            mesh.updateWorldMatrix(true, false)
+            const rect = gl.domElement.getBoundingClientRect()
+            const points = [
+              new THREE.Vector3(-0.5, 0.5, 0),
+              new THREE.Vector3(0.5, 0.5, 0),
+              new THREE.Vector3(0.5, -0.5, 0),
+              new THREE.Vector3(-0.5, -0.5, 0),
+            ].map((corner) => {
+              const projected = mesh.localToWorld(corner).project(event.camera)
+              return {
+                x: rect.left + (projected.x + 1) * rect.width / 2,
+                y: rect.top + (1 - projected.y) * rect.height / 2,
+              }
+            })
+            setSelectedKey(item.textureIndex, {
+              points,
+              brightness: materials[item.textureIndex].userData.depthBrightnessUniform?.value ?? 1,
+              viewportWidth: window.innerWidth,
+              viewportHeight: window.innerHeight,
+              scroll: motionRef.current.scroll,
+            })
           }}
           onPointerEnter={(event) => {
             event.stopPropagation()
@@ -739,6 +779,7 @@ function CameraRig({ layout, motionRef, reducedMotion }) {
   const dollyRef = useRef(0)
 
   useFrame(({ camera }, delta) => {
+    if (motionRef.current.storyOpen) return
     const { scroll, limit, velocity } = motionRef.current
     const progress = limit > 0 ? loopOffset(scroll, limit) / limit : 0
 
@@ -815,7 +856,8 @@ function WebGLGallery({
   images,
   randomizePhotoOrder,
   motionRef,
-  onCaptionChange,
+  onStoryChange,
+  activeStorySlug,
   reducedMotion,
   enablePhotoFloating,
   enableDepthDarkening,
@@ -829,27 +871,39 @@ function WebGLGallery({
   onPreloadProgress,
 }) {
   // Shuffle once when the gallery loads. Turning the CMS setting off uses the
-  // exact order stored in gallery.json again.
+  // curated story order again.
   const displayImages = useMemo(
     () => (randomizePhotoOrder ? shuffleImages(images) : images),
     [images, randomizePhotoOrder],
   )
   const layout = useMemo(() => createGalleryLayout(displayImages), [displayImages])
-  const [selectedKey, setSelectedKey] = useState(null)
+  const selectedIndex = displayImages.findIndex((entry) => entry.story.slug === activeStorySlug)
+  const selectedKey = selectedIndex < 0 ? null : selectedIndex
+  const setSelectedKey = useCallback((index, origin) => {
+    onStoryChange(index === null ? null : displayImages[index]?.story ?? null, origin)
+  }, [displayImages, onStoryChange])
   const focusPointRef = useRef(new THREE.Vector3(0, 0, LANE_STYLES[3].z))
 
   useEffect(() => {
     // Give the surrounding HTML scroll area a way to close the selected mesh.
     motionRef.current.clearSelection = () => setSelectedKey(null)
+    motionRef.current.openStory = (slug) => {
+      const index = displayImages.findIndex((entry) => entry.story.slug === slug)
+      if (index < 0) return
+      setSelectedKey(index)
+      const item = layout.items[index]
+      motionRef.current.focusPlane?.(item.x, layout.cycleWidth)
+    }
 
     return () => {
       motionRef.current.clearSelection = null
+      motionRef.current.openStory = null
     }
-  }, [motionRef])
+  }, [displayImages, layout, motionRef, setSelectedKey])
 
   useEffect(() => {
     // Keep an opened photograph centered instead of moving it automatically.
-    motionRef.current.autoScrollPaused = selectedKey !== null
+    motionRef.current.autoScrollPaused = selectedKey !== null || motionRef.current.storyOpen
 
     return () => {
       motionRef.current.autoScrollPaused = false
@@ -857,15 +911,8 @@ function WebGLGallery({
   }, [motionRef, selectedKey])
 
   useEffect(() => {
-    const caption = selectedKey === null
-      ? ''
-      : displayImages[selectedKey]?.caption?.trim() ?? ''
-
-    onCaptionChange(caption)
-  }, [displayImages, onCaptionChange, selectedKey])
-
-  useEffect(() => {
     const handleKeyDown = (event) => {
+      if (event.target.closest?.('dialog, button, input, textarea, select, a')) return
       if (event.key === 'Escape') {
         if (selectedKey !== null) {
           event.preventDefault()
@@ -891,7 +938,7 @@ function WebGLGallery({
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [displayImages.length, layout, motionRef, selectedKey])
+  }, [displayImages.length, layout, motionRef, selectedKey, setSelectedKey])
 
   return (
     <Canvas
@@ -915,7 +962,7 @@ function WebGLGallery({
         <GalleryPlanes
           images={displayImages}
           layout={layout}
-          selectedKey={selectedKey}
+          selectedKey={null}
           setSelectedKey={setSelectedKey}
           onFocusPlane={(worldX, cycleWidth) => motionRef.current.focusPlane?.(worldX, cycleWidth)}
           focusPointRef={focusPointRef}
@@ -935,7 +982,7 @@ function WebGLGallery({
       {enableDepthOfField && !compactViewport && (
         <EffectComposer multisampling={0}>
           <GalleryDepthOfField
-            selectedKey={selectedKey}
+            selectedKey={null}
             focusPointRef={focusPointRef}
             reducedMotion={reducedMotion}
             bokehStrength={bokehStrength}
@@ -949,7 +996,9 @@ function WebGLGallery({
 // This is the main page component. It combines the regular HTML header and
 // text with the WebGL gallery, then connects scrolling to the 3D camera.
 export default function Scene({
-  images,
+  stories,
+  siteTitle,
+  initialStorySlug = null,
   introDuration,
   randomizePhotoOrder,
   enableAutoScroll = false,
@@ -975,7 +1024,41 @@ export default function Scene({
     isDragging: false,
     suppressNextClick: false,
   })
-  const [activeCaption, setActiveCaption] = useState('')
+  const [activeStory, selectStory] = useStoryNavigation(stories, initialStorySlug)
+  const storyOriginRef = useRef(null)
+  const openStory = useCallback((story, origin) => {
+    if (story) {
+      storyOriginRef.current = origin ? { ...origin, slug: story.slug } : null
+      motionRef.current.storyOpen = true
+      motionRef.current.storySlug = story.slug
+      motionRef.current.storyLeaving = false
+      motionRef.current.storyBridgeReady = !origin
+      motionRef.current.autoScrollPaused = true
+      motionRef.current.setGalleryPaused?.(true)
+    }
+    selectStory(story)
+  }, [selectStory])
+  const setStoryPresence = useCallback((present, slug) => {
+    if (!present) motionRef.current.restoreStoryCover?.(motionRef.current.storySlug)
+    motionRef.current.storyOpen = present
+    motionRef.current.storySlug = present ? slug : null
+    if (!present) {
+      motionRef.current.storyLeaving = false
+      motionRef.current.storyBridgeReady = false
+    }
+    motionRef.current.autoScrollPaused = present
+    motionRef.current.setGalleryPaused?.(present)
+  }, [])
+  const setStoryTransition = useCallback((state) => {
+    Object.assign(motionRef.current, state)
+    if (motionRef.current.storyLeaving && state.storyBridgeReady === false) {
+      motionRef.current.restoreStoryCover?.(motionRef.current.storySlug)
+    }
+  }, [])
+  const images = useMemo(() => stories.map((story) => ({ ...story.cover, story })), [stories])
+  const closeStory = useCallback(() => {
+    selectStory(null)
+  }, [selectStory])
   const reducedMotion = usePrefersReducedMotion()
   const compactViewport = useCompactViewport()
   const parsedBokehStrength = Number(bokehStrength)
@@ -1108,6 +1191,9 @@ export default function Scene({
       touchInertiaExponent: compactViewport ? 1.35 : 1.7,
       wheelMultiplier: 0.25,
     })
+
+    motionRef.current.setGalleryPaused = (paused) => paused ? lenis.stop() : lenis.start()
+    if (motionRef.current.storyOpen) lenis.stop()
 
     // Give manual input priority, then resume auto-scroll after its momentum
     // has settled. These events do not run for programmatic camera centering.
@@ -1346,19 +1432,33 @@ export default function Scene({
       motionRef.current.isDragging = false
       motionRef.current.suppressNextClick = false
       motionRef.current.focusPlane = null
+      motionRef.current.setGalleryPaused = null
       lenis.destroy()
     }
   }, [compactViewport, enableAutoScroll, reducedMotion, resolvedAutoScrollSpeed])
 
   return (
     <div className="gallery-runtime">
-      {/* Captions only become visible while a captioned photograph is open. */}
-      <p
-        className={`project-caption${activeCaption ? ' is-visible' : ''}`}
-        aria-live="polite"
-      >
-        {activeCaption}
-      </p>
+      <nav className="story-access" aria-label="Stories">
+        {stories.map((story) => (
+          <a key={story.slug} href={getStoryPath(story.slug)} onClick={(event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+            event.preventDefault()
+            motionRef.current.openStory?.(story.slug)
+          }}>{story.title}</a>
+        ))}
+      </nav>
+      <StoryViewer
+        story={activeStory}
+        origin={storyOriginRef.current && storyOriginRef.current.slug === activeStory?.slug
+          && Math.abs(storyOriginRef.current.scroll - motionRef.current.scroll) < 0.01
+          ? storyOriginRef.current : null}
+        siteTitle={siteTitle}
+        reducedMotion={reducedMotion}
+        onClose={closeStory}
+        onPresenceChange={setStoryPresence}
+        onTransitionChange={setStoryTransition}
+      />
       {/* Lenis watches this wrapper and moves through the extra-wide content. */}
       <div className="scroll-wrapper" ref={wrapperRef}>
         <section className="scroll-content" ref={contentRef}>
@@ -1367,7 +1467,8 @@ export default function Scene({
               images={images}
               randomizePhotoOrder={randomizePhotoOrder}
               motionRef={motionRef}
-              onCaptionChange={setActiveCaption}
+              onStoryChange={openStory}
+              activeStorySlug={activeStory?.slug}
               reducedMotion={reducedMotion}
               enablePhotoFloating={enablePhotoFloating}
               enableDepthDarkening={enableDepthDarkening}

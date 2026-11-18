@@ -1,0 +1,291 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { imageQuadTransform } from '../lib/storyTransitions.js'
+
+const EXIT_DURATION = 620
+const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)'
+
+function formatDate(value) {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return new Intl.DateTimeFormat('en', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }).format(date)
+}
+
+// Retain the outgoing page until its reverse transition is finished, including
+// when Back/Forward changes the route rather than the visitor using Index.
+export default function StoryViewer({ story, origin, siteTitle, reducedMotion, onClose, onPresenceChange, onTransitionChange }) {
+  const [retained, setRetained] = useState(story ? { story, origin } : null)
+  useEffect(() => {
+    if (story) setRetained({ story, origin })
+  }, [story, origin])
+  const finishExit = useCallback(() => setRetained(null), [])
+
+  const presentation = story ? { story, origin } : retained
+  if (!presentation) return null
+  return (
+    <StoryPage
+      key={presentation.story.slug}
+      {...presentation}
+      siteTitle={siteTitle}
+      reducedMotion={reducedMotion}
+      leaving={!story}
+      onClose={onClose}
+      onPresenceChange={onPresenceChange}
+      onTransitionChange={onTransitionChange}
+      onExitComplete={finishExit}
+    />
+  )
+}
+
+function StoryPage({ story, origin, siteTitle, reducedMotion, leaving, onClose, onPresenceChange, onTransitionChange, onExitComplete }) {
+  const dialogRef = useRef(null)
+  const surfaceRef = useRef(null)
+  const bridgeRef = useRef(null)
+  const interruptedBridge = useRef(null)
+  const openingOrigin = useRef(origin)
+  const hasBridge = !reducedMotion && origin && typeof window !== 'undefined' && origin.viewportWidth === window.innerWidth
+    && origin.viewportHeight === window.innerHeight
+  const [ready, setReady] = useState(!hasBridge)
+  const [bridgeActive, setBridgeActive] = useState(Boolean(hasBridge))
+  const firstFrameReady = useMemo(() => {
+    let resolve
+    const promise = new Promise((done) => { resolve = done })
+    return { promise, resolve }
+  }, [])
+  const coverIndex = story.images.findIndex((image) => image.image === story.cover.image)
+  const [index, setIndex] = useState(Math.max(0, coverIndex))
+  const [frame, setFrame] = useState(null)
+  const frameRef = useRef(null)
+  const [previousFrame, setPreviousFrame] = useState(null)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const entry = story.images[index]
+  const move = (direction) => {
+    if (!leaving) setIndex((current) => (current + direction + story.images.length) % story.images.length)
+  }
+
+  useLayoutEffect(() => {
+    onPresenceChange(true, story.slug)
+    return () => onPresenceChange(false)
+  }, [onPresenceChange, story.slug])
+
+  useLayoutEffect(() => {
+    onTransitionChange({ storyLeaving: leaving })
+  }, [leaving, onTransitionChange])
+
+  useEffect(() => {
+    const dialog = dialogRef.current
+    const show = () => {
+      // Astro preserves this page's DOM; older browsers need to restore the
+      // dialog's top-layer membership after the persisted island moves.
+      if (!dialog.matches(':modal')) {
+        if (dialog.open) dialog.close()
+        dialog.showModal()
+      }
+    }
+    show()
+    document.addEventListener('astro:after-swap', show)
+    return () => {
+      document.removeEventListener('astro:after-swap', show)
+      dialog.close()
+    }
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    const image = new Image()
+    setFailed(false)
+    image.src = entry.image
+    // Keep the previous photograph on screen until the next has decoded.
+    image.decode().then(() => {
+      if (cancelled) return
+      setPreviousFrame(frameRef.current)
+      frameRef.current = { ...entry, index, initial: frameRef.current === null }
+      setFrame(frameRef.current)
+      firstFrameReady.resolve()
+    }).catch(() => {
+      if (!cancelled) {
+        setFailed(true)
+        firstFrameReady.resolve()
+      }
+    })
+    return () => { cancelled = true }
+  }, [entry, index, attempt])
+
+  useEffect(() => {
+    if (!previousFrame) return undefined
+    const timer = window.setTimeout(() => setPreviousFrame(null), reducedMotion ? 0 : 700)
+    return () => window.clearTimeout(timer)
+  }, [previousFrame, reducedMotion])
+
+  useLayoutEffect(() => {
+    const source = openingOrigin.current
+    const bridge = bridgeRef.current
+    let cancelled = false
+    let animation
+    let handoffTimer
+    let exitTimer
+    const finishExit = () => {
+      if (cancelled) return
+      // Restore the actual cover before removing the DOM image that conceals
+      // it. This must also run for direct URLs, resize, and decode failures.
+      onTransitionChange({ storyBridgeReady: false })
+      onExitComplete()
+    }
+    const fallback = () => {
+      setReady(true)
+      setBridgeActive(false)
+      onTransitionChange({ storyBridgeReady: !leaving })
+      if (leaving) exitTimer = window.setTimeout(finishExit, reducedMotion ? 0 : EXIT_DURATION)
+    }
+    const cleanup = () => {
+      cancelled = true
+      window.clearTimeout(handoffTimer)
+      window.clearTimeout(exitTimer)
+      if (animation?.playState === 'running') {
+        const style = window.getComputedStyle(bridge)
+        interruptedBridge.current = { transform: style.transform, opacity: style.opacity, filter: style.filter }
+      }
+      animation?.cancel()
+    }
+    if (reducedMotion || !source || source.viewportWidth !== window.innerWidth
+      || source.viewportHeight !== window.innerHeight) {
+      fallback()
+      return cleanup
+    }
+    // A stalled decoder must not keep the outgoing page mounted indefinitely.
+    if (leaving) exitTimer = window.setTimeout(finishExit, 1500)
+    const animate = async () => {
+      try { await bridge.decode() } catch {
+        if (!cancelled) {
+          window.clearTimeout(exitTimer)
+          fallback()
+        }
+        return
+      }
+      if (!leaving) await firstFrameReady.promise
+      if (cancelled) return
+      const bounds = surfaceRef.current.getBoundingClientRect()
+      const ratio = bridge.naturalWidth / bridge.naturalHeight
+      const width = Math.min(bounds.width, bounds.height * ratio)
+      const height = width / ratio
+      if (!width || !height) {
+        window.clearTimeout(exitTimer)
+        fallback()
+        return
+      }
+      const left = bounds.left + (bounds.width - width) / 2
+      const top = bounds.top + (bounds.height - height) / 2
+      Object.assign(bridge.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` })
+      const transform = imageQuadTransform(source.points, { left, top, width, height })
+      const brightness = `brightness(${source.brightness ?? 1})`
+      const interrupted = interruptedBridge.current
+      interruptedBridge.current = null
+      setReady(true)
+      onTransitionChange({ storyBridgeReady: true })
+      // There is one visible owner of the image during the move. Reveal the
+      // decoded hero only once the cover has reached exactly the same bounds.
+      handoffTimer = window.setTimeout(() => {
+        if (leaving) onTransitionChange({ storyBridgeReady: false })
+        else setBridgeActive(false)
+      }, leaving ? EXIT_DURATION * 0.82 : 950 * 0.78)
+      animation = bridge.animate(leaving ? [
+        { ...(interrupted ?? { transform: 'none', opacity: 0, filter: 'brightness(1)' }), easing: 'linear' },
+        { transform: 'none', opacity: 1, offset: 0.12, easing: EASE },
+        { transform, filter: brightness, opacity: 1, offset: 0.82 },
+        { transform, filter: brightness, opacity: 0 },
+      ] : [
+        { ...(interrupted ?? { transform, filter: brightness, opacity: 1 }), easing: EASE },
+        { transform: 'none', filter: 'brightness(1)', opacity: 1, offset: 0.78 },
+        { transform: 'none', filter: 'brightness(1)', opacity: 0 },
+      ], { duration: leaving ? EXIT_DURATION : 950, easing: 'linear', fill: 'both' })
+      if (leaving) {
+        // Completion follows the real animation, including decode time. A
+        // separate 620ms dismissal timer could cancel the cover handoff early.
+        void animation.finished.then(finishExit, () => {})
+      }
+    }
+    void animate()
+    return cleanup
+  }, [leaving, reducedMotion, firstFrameReady, onTransitionChange, onExitComplete])
+
+  const close = (event) => {
+    // Preserve ordinary link behavior for copying/opening the Index in a tab.
+    if (event?.metaKey || event?.ctrlKey || event?.shiftKey || event?.altKey) return
+    event?.preventDefault()
+    if (!leaving) onClose()
+  }
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className={`story-viewer${leaving ? ' is-leaving' : ''}${!ready ? ' is-preparing' : ''}${bridgeActive && !leaving ? ' has-image-bridge' : ''}`}
+      aria-labelledby="story-title"
+      data-lenis-prevent
+      onCancel={close}
+      onKeyDown={(event) => {
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+        event.preventDefault()
+        event.stopPropagation()
+        move(event.key === 'ArrowRight' ? 1 : -1)
+      }}
+    >
+      <div className="story-paper" />
+      <header className="story-masthead">
+        <a href="/" onClick={close} className="brand-signature story-wordmark">{siteTitle}</a>
+        <a href="/" onClick={close} className="story-index" autoFocus>Index</a>
+      </header>
+      <div className="story-layout">
+        <aside className="story-sidebar">
+          <div className="story-information">
+            <h2 id="story-title">{story.title}</h2>
+            {story.description && <p className="story-description">{story.description}</p>}
+            <dl className="story-credits">
+              {['date', 'publisher', 'designer', 'client'].map((field) => story[field] && (
+                <div key={field}>
+                  <dt>{field[0].toUpperCase() + field.slice(1)}</dt>
+                  <dd>{field === 'date'
+                    ? <time dateTime={story.date}>{formatDate(story.date)}</time>
+                    : story[field]}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+          <nav className="story-thumbnails" aria-label="Photographs in this story">
+            {story.images.map((image, imageIndex) => (
+              <button
+                key={`${image.image}-${imageIndex}`}
+                type="button"
+                aria-label={`View photograph ${imageIndex + 1}${image.alt ? `: ${image.alt}` : ''}`}
+                aria-current={imageIndex === index ? 'true' : undefined}
+                onClick={() => { if (!leaving) setIndex(imageIndex) }}
+              >
+                <img src={image.thumbnail} alt="" loading="lazy" decoding="async" width="180" height="180" />
+              </button>
+            ))}
+          </nav>
+        </aside>
+        <figure className="story-photograph">
+          <button
+            ref={surfaceRef}
+            type="button"
+            className="story-hero-surface"
+            data-has-sequence={story.images.length > 1}
+            onClick={() => failed ? setAttempt((current) => current + 1) : move(1)}
+            aria-label={failed ? 'Retry photograph' : story.images.length > 1 ? 'View next photograph. Use arrow keys to move in either direction.' : 'Photograph'}
+          >
+            {previousFrame && <img className="story-image-previous" src={previousFrame.image} alt="" />}
+            {frame && <img key={frame.image} className={`story-image-current${frame.initial && hasBridge ? ' is-initial' : ''}`} src={frame.image} alt={frame.alt || `${story.title}, photograph ${frame.index + 1}`} />}
+            {failed && <span className="story-image-error" role="status">Photograph unavailable. Click to retry.</span>}
+          </button>
+          <figcaption className="story-image-note">
+            <span>{frame?.caption}</span>
+            <span className="story-count" role="status" aria-live="polite" aria-label={`Photograph ${index + 1} of ${story.images.length}`}>
+              {String(index + 1).padStart(2, '0')}<span aria-hidden="true"> / </span>{String(story.images.length).padStart(2, '0')}
+            </span>
+          </figcaption>
+        </figure>
+      </div>
+      <img ref={bridgeRef} className="story-image-bridge" src={story.cover.image} alt="" aria-hidden="true" />
+    </dialog>
+  )
+}

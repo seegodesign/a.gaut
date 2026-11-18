@@ -1,0 +1,21 @@
+{
+  "slug": "story-025",
+  "title": "Story 25",
+  "description": "",
+  "date": "",
+  "publisher": "",
+  "designer": "",
+  "client": "",
+  "order": 25,
+  "cover": {
+    "image": "/uploads/a_gaut_1781609517_3920747050702407619_26951807.jpg",
+    "alt": ""
+  },
+  "images": [
+    {
+      "image": "/uploads/a_gaut_1781609517_3920747050702407619_26951807.jpg",
+      "alt": "",
+      "caption": ""
+    }
+  ]
+}
