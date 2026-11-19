@@ -1,21 +1,16 @@
 {
-  "slug": "story-016",
+  "order": 17,
   "title": "Story 16",
+  "slug": "story-016",
   "description": "",
   "date": "",
   "publisher": "",
   "designer": "",
   "client": "",
-  "order": 16,
   "cover": {
-    "image": "/uploads/a_gaut_1781609517_3920747132776368764_26951807.jpg",
-    "alt": ""
+    "image": "/uploads/a_gaut_1781609517_3920747132776368764_26951807.jpg"
   },
   "images": [
-    {
-      "image": "/uploads/a_gaut_1781609517_3920747132776368764_26951807.jpg",
-      "alt": "",
-      "caption": ""
-    }
+    "/uploads/a_gaut_1781609517_3920747132776368764_26951807.jpg"
   ]
 }

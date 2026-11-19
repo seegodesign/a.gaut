@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { imageQuadTransform } from '../lib/storyTransitions.js'
+import { getFilterSearch } from '../lib/storyFilters.js'
 
 const EXIT_DURATION = 620
 const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)'
@@ -12,7 +13,7 @@ function formatDate(value) {
 
 // Retain the outgoing page until its reverse transition is finished, including
 // when Back/Forward changes the route rather than the visitor using Index.
-export default function StoryViewer({ story, origin, siteTitle, reducedMotion, onClose, onPresenceChange, onTransitionChange }) {
+export default function StoryViewer({ story, origin, siteTitle, reducedMotion, onClose, onPresenceChange, onTransitionChange, filter, onFilter, returnToCover }) {
   const [retained, setRetained] = useState(story ? { story, origin } : null)
   useEffect(() => {
     if (story) setRetained({ story, origin })
@@ -32,11 +33,14 @@ export default function StoryViewer({ story, origin, siteTitle, reducedMotion, o
       onPresenceChange={onPresenceChange}
       onTransitionChange={onTransitionChange}
       onExitComplete={finishExit}
+      filter={filter}
+      onFilter={onFilter}
+      returnToCover={returnToCover}
     />
   )
 }
 
-function StoryPage({ story, origin, siteTitle, reducedMotion, leaving, onClose, onPresenceChange, onTransitionChange, onExitComplete }) {
+function StoryPage({ story, origin, siteTitle, reducedMotion, leaving, onClose, onPresenceChange, onTransitionChange, onExitComplete, filter, onFilter, returnToCover }) {
   const dialogRef = useRef(null)
   const surfaceRef = useRef(null)
   const bridgeRef = useRef(null)
@@ -72,7 +76,7 @@ function StoryPage({ story, origin, siteTitle, reducedMotion, leaving, onClose, 
     onTransitionChange({ storyLeaving: leaving })
   }, [leaving, onTransitionChange])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = dialogRef.current
     const show = () => {
       // Astro preserves this page's DOM; older browsers need to restore the
@@ -118,7 +122,7 @@ function StoryPage({ story, origin, siteTitle, reducedMotion, leaving, onClose, 
   }, [previousFrame, reducedMotion])
 
   useLayoutEffect(() => {
-    const source = openingOrigin.current
+    const source = !leaving || returnToCover ? openingOrigin.current : null
     const bridge = bridgeRef.current
     let cancelled = false
     let animation
@@ -206,7 +210,7 @@ function StoryPage({ story, origin, siteTitle, reducedMotion, leaving, onClose, 
     }
     void animate()
     return cleanup
-  }, [leaving, reducedMotion, firstFrameReady, onTransitionChange, onExitComplete])
+  }, [leaving, reducedMotion, firstFrameReady, onTransitionChange, onExitComplete, returnToCover])
 
   const close = (event) => {
     // Preserve ordinary link behavior for copying/opening the Index in a tab.
@@ -231,8 +235,8 @@ function StoryPage({ story, origin, siteTitle, reducedMotion, leaving, onClose, 
     >
       <div className="story-paper" />
       <header className="story-masthead">
-        <a href="/" onClick={close} className="brand-signature story-wordmark">{siteTitle}</a>
-        <a href="/" onClick={close} className="story-index" autoFocus>Index</a>
+        <a href={`/${getFilterSearch(filter)}`} onClick={close} className="brand-signature story-wordmark">{siteTitle}</a>
+        <a href={`/${getFilterSearch(filter)}`} onClick={close} className="story-index" autoFocus>BACK</a>
       </header>
       <div className="story-layout">
         <aside className="story-sidebar">
@@ -245,7 +249,11 @@ function StoryPage({ story, origin, siteTitle, reducedMotion, leaving, onClose, 
                   <dt>{field[0].toUpperCase() + field.slice(1)}</dt>
                   <dd>{field === 'date'
                     ? <time dateTime={story.date}>{formatDate(story.date)}</time>
-                    : story[field]}</dd>
+                    : <a href={`/${getFilterSearch({ field, value: story[field] })}`} onClick={(event) => {
+                      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+                      event.preventDefault()
+                      if (!leaving) onFilter({ field, value: story[field] })
+                    }} aria-label={`View stories with ${field} ${story[field]}`}>{story[field]}</a>}</dd>
                 </div>
               ))}
             </dl>
@@ -255,7 +263,7 @@ function StoryPage({ story, origin, siteTitle, reducedMotion, leaving, onClose, 
               <button
                 key={`${image.image}-${imageIndex}`}
                 type="button"
-                aria-label={`View photograph ${imageIndex + 1}${image.alt ? `: ${image.alt}` : ''}`}
+                aria-label={`View ${image.alt}`}
                 aria-current={imageIndex === index ? 'true' : undefined}
                 onClick={() => { if (!leaving) setIndex(imageIndex) }}
               >
@@ -273,12 +281,11 @@ function StoryPage({ story, origin, siteTitle, reducedMotion, leaving, onClose, 
             onClick={() => failed ? setAttempt((current) => current + 1) : move(1)}
             aria-label={failed ? 'Retry photograph' : story.images.length > 1 ? 'View next photograph. Use arrow keys to move in either direction.' : 'Photograph'}
           >
-            {previousFrame && <img className="story-image-previous" src={previousFrame.image} alt="" />}
+            {previousFrame && <img key={`previous-${previousFrame.image}-${previousFrame.index}`} className="story-image-previous" src={previousFrame.image} alt="" />}
             {frame && <img key={frame.image} className={`story-image-current${frame.initial && hasBridge ? ' is-initial' : ''}`} src={frame.image} alt={frame.alt || `${story.title}, photograph ${frame.index + 1}`} />}
             {failed && <span className="story-image-error" role="status">Photograph unavailable. Click to retry.</span>}
           </button>
           <figcaption className="story-image-note">
-            <span>{frame?.caption}</span>
             <span className="story-count" role="status" aria-live="polite" aria-label={`Photograph ${index + 1} of ${story.images.length}`}>
               {String(index + 1).padStart(2, '0')}<span aria-hidden="true"> / </span>{String(story.images.length).padStart(2, '0')}
             </span>

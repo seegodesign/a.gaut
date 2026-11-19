@@ -3,6 +3,25 @@ import test from 'node:test'
 import { preservePortfolioBody } from './storyNavigation.js'
 
 const stories = [{ slug: 'first' }, { slug: 'second' }]
+
+test('Skipping the native snapshot handles its rejected ready promise', async () => {
+  let rejectReady
+  const ready = new Promise((resolve, reject) => { rejectReady = reject })
+  const event = {
+    from: new URL('https://example.com/stories/first/'),
+    to: new URL('https://example.com/'),
+    viewTransition: {
+      ready,
+      skipTransition() {
+        rejectReady(new DOMException('Transition was skipped', 'AbortError'))
+      },
+    },
+  }
+  preservePortfolioBody(event, stories, {})
+  // Let unhandled rejections surface in the test runner if ready was ignored.
+  await new Promise(resolve => setImmediate(resolve))
+})
+
 for (const [from, to] of [['/', '/stories/first/'], ['/stories/first/', '/'], ['/stories/first/', '/stories/second/']]) {
   test(`Navigation ${from} → ${to} updates metadata without moving the gallery`, () => {
     const calls = []

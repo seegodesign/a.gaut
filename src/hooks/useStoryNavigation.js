@@ -1,14 +1,21 @@
 import { useCallback, useEffect, useState } from 'react'
 import { navigate, swapFunctions } from 'astro:transitions/client'
 import { getStoryPath, getStorySlug } from '../lib/storyRoutes.js'
+import { getFilterSearch, readStoryFilter } from '../lib/storyFilters.js'
 import { preservePortfolioBody } from '../lib/storyNavigation.js'
 
-// Astro owns history and document metadata; the persisted island owns the viewer.
+// Astro owns history and metadata; the URL also preserves the filtered index
+// while a story is open, so Index, refresh, and Back/Forward retain its context.
 export function useStoryNavigation(stories, initialSlug) {
-  const [slug, setSlug] = useState(initialSlug)
-
+  const [route, setRoute] = useState(() => ({
+    slug: initialSlug,
+    filter: typeof window === 'undefined' ? null : readStoryFilter(window.location.search),
+  }))
   useEffect(() => {
-    const syncRoute = () => setSlug(getStorySlug(window.location.pathname, stories))
+    const syncRoute = () => setRoute({
+      slug: getStorySlug(window.location.pathname, stories),
+      filter: readStoryFilter(window.location.search),
+    })
     const keepPortfolioBody = (event) => preservePortfolioBody(event, stories, swapFunctions, document)
     syncRoute()
     document.addEventListener('astro:before-swap', keepPortfolioBody)
@@ -19,12 +26,18 @@ export function useStoryNavigation(stories, initialSlug) {
     }
   }, [stories])
 
-  const selectStory = useCallback((story) => {
-    const nextSlug = story?.slug ?? null
-    const path = getStoryPath(nextSlug)
-    setSlug(nextSlug)
-    if (window.location.pathname !== path) void navigate(path)
+  const changeRoute = useCallback((next) => {
+    const path = getStoryPath(next.slug) + getFilterSearch(next.filter)
+    setRoute(next)
+    if (window.location.pathname + window.location.search !== path) void navigate(path)
   }, [])
+  const selectStory = useCallback((story) => changeRoute({ slug: story?.slug ?? null, filter: route.filter }), [changeRoute, route.filter])
+  const selectFilter = useCallback((filter) => changeRoute({ slug: null, filter }), [changeRoute])
 
-  return [stories.find((story) => story.slug === slug) ?? null, selectStory]
+  return {
+    activeStory: stories.find((story) => story.slug === route.slug) ?? null,
+    filter: route.filter,
+    selectStory,
+    selectFilter,
+  }
 }

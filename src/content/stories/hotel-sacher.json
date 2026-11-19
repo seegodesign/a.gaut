@@ -1,0 +1,43 @@
+{
+  "order": 1,
+  "title": "Hotel Sacher",
+  "slug": "hotel-sacher",
+  "description": "Hotel Sacher Vienna is a 5 star luxury hotel located in the heart of Vienna",
+  "date": "2026-11-18",
+  "publisher": "Test Publisher",
+  "designer": "Test Designer",
+  "client": "Hotel Sacher",
+  "cover": {
+    "image": "/uploads/25050_hotelsacher_7-4-25_48.jpg"
+  },
+  "images": [
+    "/uploads/25050_hotelsacher_7-4-25_48.jpg",
+    "/uploads/25050_hotelsacher_7-4-25_24.jpg",
+    "/uploads/25050_hotelsacher_7-4-25_30.jpg",
+    "/uploads/25050_hotelsacher_7-4-25_56.jpg",
+    "/uploads/25050_hotelsacher_7-4-25_62.jpg",
+    "/uploads/25050_hotelsacher_7-4-25_68.jpg",
+    "/uploads/25050_hotelsacher_7-4-25_70.jpg",
+    "/uploads/25050_hotelsacher_7-4-25_77-1.jpg",
+    "/uploads/25050_hotelsacher_7-4-25_79.jpg",
+    "/uploads/25050_hotelsacher_7-4-25_84.jpg",
+    "/uploads/25050_hotelsacher_7-4-25_89.jpg",
+    "/uploads/25050_hotelsacher_7-4-25_99.jpg",
+    "/uploads/25050_hotelsacher_7-4-25_119.jpg",
+    "/uploads/25050_hotelsacher_7-4-25_128.jpg",
+    "/uploads/25050_hotelsacher_7-4-25_137.jpg",
+    "/uploads/25050_hotelsacher_7-4-25_140.jpg",
+    "/uploads/25050_hotelsacher_7-4-25_147.jpg",
+    "/uploads/25050_hotelsacher_7-4-25_156.jpg",
+    "/uploads/25050_hotelsacher_7-4-25_162.jpg",
+    "/uploads/25050_hotelsacher_7-4-25_169.jpg",
+    "/uploads/25050_hotelsacher_7-4-25_card01.jpg",
+    "/uploads/25050_hotelsacher_7-4-25_card02.jpg",
+    "/uploads/25050_hotelsacher_7-4-25_card03.jpg",
+    "/uploads/25050_hotelsacher_7-4-25_card04.jpg",
+    "/uploads/25050_hotelsacher_7-4-25_card05.jpg",
+    "/uploads/25050_hotelsacher_7-4-25_card06.jpg",
+    "/uploads/25050_hotelsacher_7-4-25_card07.jpg",
+    "/uploads/25050_hotelsacher_7-4-257499-1.jpg"
+  ]
+}

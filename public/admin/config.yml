@@ -247,20 +247,12 @@ collections:
         widget: object
         fields:
           - { name: image, label: Image, widget: image }
-          - { name: alt, label: Image Description, widget: string, required: false }
       - name: images
         label: Story Gallery
-        label_singular: Image
-        widget: list
+        widget: image
+        multiple: true
         min: 1
-        collapsed: true
-        allow_reorder: true
-        thumbnail: image
-        hint: The saved order is used inside this story. Include the cover here if it should also appear in the story gallery.
-        fields:
-          - { name: image, label: Image, widget: image }
-          - { name: alt, label: Image Description, widget: string, required: false }
-          - { name: caption, label: Caption, widget: string, required: false }
+        hint: Upload or select multiple photos at once, then drag to reorder. Include the cover here if it should also appear in the story. Alt text is generated from the story title and photo number.
 
   - name: gallery
     label: Gallery Settings

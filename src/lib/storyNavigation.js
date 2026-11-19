@@ -5,6 +5,9 @@ export function preservePortfolioBody(event, stories, swaps, currentDocument) {
   if (!isPortfolio(event.from.pathname) || !isPortfolio(event.to.pathname)) return
   // Keep WebGL, the dialog, and their running animations in the live DOM.
   // Astro still owns the URL, history, canonical URL, and sharing metadata.
+  // Skipping the native snapshot animation rejects its ready promise. Handle
+  // that expected rejection while Astro completes the navigation normally.
+  event.viewTransition.ready?.catch(() => {})
   event.viewTransition.skipTransition()
   event.swap = () => {
     swaps.deselectScripts(event.newDocument)

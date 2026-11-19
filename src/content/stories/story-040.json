@@ -1,21 +1,16 @@
 {
-  "slug": "story-040",
+  "order": 41,
   "title": "Story 40",
+  "slug": "story-040",
   "description": "",
   "date": "",
   "publisher": "",
   "designer": "",
   "client": "",
-  "order": 40,
   "cover": {
-    "image": "/uploads/fredericmagazine_1776193261_3875251897632979906_38402447939.jpg",
-    "alt": ""
+    "image": "/uploads/fredericmagazine_1776193261_3875251897632979906_38402447939.jpg"
   },
   "images": [
-    {
-      "image": "/uploads/fredericmagazine_1776193261_3875251897632979906_38402447939.jpg",
-      "alt": "",
-      "caption": ""
-    }
+    "/uploads/fredericmagazine_1776193261_3875251897632979906_38402447939.jpg"
   ]
 }

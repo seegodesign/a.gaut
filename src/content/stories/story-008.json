@@ -1,21 +1,16 @@
 {
-  "slug": "story-008",
+  "order": 9,
   "title": "Story 08",
+  "slug": "story-008",
   "description": "",
   "date": "",
   "publisher": "",
   "designer": "",
   "client": "",
-  "order": 8,
   "cover": {
-    "image": "/uploads/a_gaut_1780696704_3913090035012860252_26951807.jpg",
-    "alt": ""
+    "image": "/uploads/a_gaut_1780696704_3913090035012860252_26951807.jpg"
   },
   "images": [
-    {
-      "image": "/uploads/a_gaut_1780696704_3913090035012860252_26951807.jpg",
-      "alt": "",
-      "caption": ""
-    }
+    "/uploads/a_gaut_1780696704_3913090035012860252_26951807.jpg"
   ]
 }

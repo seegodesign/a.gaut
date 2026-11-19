@@ -14,7 +14,9 @@ import * as THREE from 'three'
 import StoryViewer from './StoryViewer.jsx'
 import { useStoryNavigation } from '../hooks/useStoryNavigation.js'
 import { getStoryPath } from '../lib/storyRoutes.js'
-import { restoreStoryCover } from '../lib/storyTransitions.js'
+import { getFilterSearch, matchesStoryFilter, storyFilterKey } from '../lib/storyFilters.js'
+import { useGalleryFilter } from '../hooks/useGalleryFilter.js'
+import { restoreStoryCover, startStoryTransition } from '../lib/storyTransitions.js'
 
 // Three.js uses its own 3D coordinate system. The camera sits at z = 12 and
 // looks toward the gallery. Each lane gives photos a height and 3D position.
@@ -202,7 +204,7 @@ function createGalleryLayout(images) {
     return item
   })
 
-  return { items, cycleWidth: cursor }
+  return { items, cycleWidth: Math.max(cursor, 1) }
 }
 
 // Render the photographs as flat Three.js meshes (3D rectangles).
@@ -779,7 +781,8 @@ function CameraRig({ layout, motionRef, reducedMotion }) {
   const dollyRef = useRef(0)
 
   useFrame(({ camera }, delta) => {
-    if (motionRef.current.storyOpen) return
+    if (motionRef.current.storyOpen && !motionRef.current.galleryLayoutChanged) return
+    motionRef.current.galleryLayoutChanged = false
     const { scroll, limit, velocity } = motionRef.current
     const progress = limit > 0 ? loopOffset(scroll, limit) / limit : 0
 
@@ -854,6 +857,7 @@ function GalleryDepthOfField({
 // Set up the React Three Fiber canvas and connect all 3D gallery pieces.
 function WebGLGallery({
   images,
+  filter,
   randomizePhotoOrder,
   motionRef,
   onStoryChange,
@@ -876,7 +880,21 @@ function WebGLGallery({
     () => (randomizePhotoOrder ? shuffleImages(images) : images),
     [images, randomizePhotoOrder],
   )
-  const layout = useMemo(() => createGalleryLayout(displayImages), [displayImages])
+  const visibleImages = useMemo(() => displayImages.filter((entry) => matchesStoryFilter(entry.story, filter)), [displayImages, filter])
+  const layout = useMemo(() => {
+    const result = createGalleryLayout(visibleImages)
+    result.items = result.items.map((item, index) => ({ ...item, textureIndex: displayImages.indexOf(visibleImages[index]) }))
+    return result
+  }, [displayImages, visibleImages])
+  const filterKey = storyFilterKey(filter)
+  const previousFilterKey = useRef(filterKey)
+  useLayoutEffect(() => {
+    if (previousFilterKey.current === filterKey) return
+    previousFilterKey.current = filterKey
+    motionRef.current.resetGallery?.()
+    motionRef.current.scroll = 0
+    motionRef.current.galleryLayoutChanged = true
+  }, [filterKey, motionRef])
   const selectedIndex = displayImages.findIndex((entry) => entry.story.slug === activeStorySlug)
   const selectedKey = selectedIndex < 0 ? null : selectedIndex
   const setSelectedKey = useCallback((index, origin) => {
@@ -891,7 +909,8 @@ function WebGLGallery({
       const index = displayImages.findIndex((entry) => entry.story.slug === slug)
       if (index < 0) return
       setSelectedKey(index)
-      const item = layout.items[index]
+      const item = layout.items.find((entry) => entry.textureIndex === index)
+      if (!item) return
       motionRef.current.focusPlane?.(item.x, layout.cycleWidth)
     }
 
@@ -922,23 +941,21 @@ function WebGLGallery({
       }
 
       if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
-      if (displayImages.length === 0) return
+      if (visibleImages.length === 0) return
 
       event.preventDefault()
       const direction = event.key === 'ArrowRight' ? 1 : -1
-      const startingIndex = selectedKey ?? (direction > 0 ? -1 : 0)
-      const nextIndex = (
-        startingIndex + direction + displayImages.length
-      ) % displayImages.length
-
-      setSelectedKey(nextIndex)
+      const selectedVisibleIndex = visibleImages.findIndex((entry) => entry.story.slug === activeStorySlug)
+      const startingIndex = selectedVisibleIndex < 0 ? (direction > 0 ? -1 : 0) : selectedVisibleIndex
+      const nextIndex = (startingIndex + direction + visibleImages.length) % visibleImages.length
       const nextItem = layout.items[nextIndex]
+      setSelectedKey(nextItem.textureIndex)
       motionRef.current.focusPlane?.(nextItem.x, layout.cycleWidth)
     }
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [displayImages.length, layout, motionRef, selectedKey, setSelectedKey])
+  }, [activeStorySlug, visibleImages, layout, motionRef, selectedKey, setSelectedKey])
 
   return (
     <Canvas
@@ -1024,20 +1041,16 @@ export default function Scene({
     isDragging: false,
     suppressNextClick: false,
   })
-  const [activeStory, selectStory] = useStoryNavigation(stories, initialStorySlug)
+  const { activeStory, filter, selectStory, selectFilter } = useStoryNavigation(stories, initialStorySlug)
+  const openingFilterKey = useRef(storyFilterKey(filter))
   const storyOriginRef = useRef(null)
   const openStory = useCallback((story, origin) => {
     if (story) {
-      storyOriginRef.current = origin ? { ...origin, slug: story.slug } : null
-      motionRef.current.storyOpen = true
-      motionRef.current.storySlug = story.slug
-      motionRef.current.storyLeaving = false
-      motionRef.current.storyBridgeReady = !origin
-      motionRef.current.autoScrollPaused = true
-      motionRef.current.setGalleryPaused?.(true)
+      openingFilterKey.current = storyFilterKey(filter)
+      storyOriginRef.current = startStoryTransition(motionRef.current, story.slug, origin)
     }
     selectStory(story)
-  }, [selectStory])
+  }, [selectStory, filter])
   const setStoryPresence = useCallback((present, slug) => {
     if (!present) motionRef.current.restoreStoryCover?.(motionRef.current.storySlug)
     motionRef.current.storyOpen = present
@@ -1061,6 +1074,8 @@ export default function Scene({
   }, [selectStory])
   const reducedMotion = usePrefersReducedMotion()
   const compactViewport = useCompactViewport()
+  const appliedFilter = useGalleryFilter(filter, motionRef, wrapperRef, reducedMotion)
+  const visibleStories = useMemo(() => stories.filter((story) => matchesStoryFilter(story, appliedFilter)), [stories, appliedFilter])
   const parsedBokehStrength = Number(bokehStrength)
   const resolvedBokehStrength = Number.isFinite(parsedBokehStrength)
     ? THREE.MathUtils.clamp(parsedBokehStrength, 0, MAX_BOKEH_STRENGTH)
@@ -1356,6 +1371,12 @@ export default function Scene({
       motionRef.current.velocity = manualVelocity + autoScrollVelocity
     }
 
+    motionRef.current.resetGallery = () => {
+      autoScrollOffset = 0
+      autoScrollVelocity = 0
+      lenis.scrollTo(0, { immediate: true, force: true })
+      updateMotion()
+    }
     motionRef.current.focusPlane = (worldX, cycleWidth) => {
       // Convert a photograph's 3D x position into the matching scroll position.
       motionRef.current.autoScrollPaused = true
@@ -1432,6 +1453,7 @@ export default function Scene({
       motionRef.current.isDragging = false
       motionRef.current.suppressNextClick = false
       motionRef.current.focusPlane = null
+      motionRef.current.resetGallery = null
       motionRef.current.setGalleryPaused = null
       lenis.destroy()
     }
@@ -1440,16 +1462,31 @@ export default function Scene({
   return (
     <div className="gallery-runtime">
       <nav className="story-access" aria-label="Stories">
-        {stories.map((story) => (
-          <a key={story.slug} href={getStoryPath(story.slug)} onClick={(event) => {
+        {visibleStories.map((story) => (
+          <a key={story.slug} href={getStoryPath(story.slug) + getFilterSearch(filter)} onClick={(event) => {
             if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
             event.preventDefault()
             motionRef.current.openStory?.(story.slug)
           }}>{story.title}</a>
         ))}
       </nav>
+      {filter && (
+        <div className="gallery-filter" role="status">
+          <span><span className="gallery-filter-field">{filter.field}</span> {filter.value}</span>
+          <span className="gallery-filter-count">{visibleStories.length} {visibleStories.length === 1 ? 'story' : 'stories'}</span>
+          <a href="/" onClick={(event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+            event.preventDefault()
+            selectFilter(null)
+          }}>All stories</a>
+        </div>
+      )}
+      {visibleStories.length === 0 && <p className="gallery-empty">No stories match this credit.</p>}
       <StoryViewer
         story={activeStory}
+        filter={filter}
+        onFilter={selectFilter}
+        returnToCover={openingFilterKey.current === storyFilterKey(filter)}
         origin={storyOriginRef.current && storyOriginRef.current.slug === activeStory?.slug
           && Math.abs(storyOriginRef.current.scroll - motionRef.current.scroll) < 0.01
           ? storyOriginRef.current : null}
@@ -1465,6 +1502,7 @@ export default function Scene({
           <div className="depth-stage">
             <WebGLGallery
               images={images}
+              filter={appliedFilter}
               randomizePhotoOrder={randomizePhotoOrder}
               motionRef={motionRef}
               onStoryChange={openStory}

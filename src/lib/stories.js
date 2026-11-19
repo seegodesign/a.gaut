@@ -8,15 +8,18 @@ export function prepareStories(entries) {
       throw new Error(`Invalid or duplicate story slug: ${story.slug}`)
     }
     slugs.add(story.slug)
-    if (!story.title?.trim() || !story.cover?.image || !story.images?.length
-      || story.images.some((image) => !image.image)) {
+    if (typeof story.title !== 'string' || !story.title.trim()
+      || typeof story.cover?.image !== 'string' || !story.cover.image.trim()
+      || !Array.isArray(story.images) || !story.images.length
+      || story.images.some((image) => typeof image !== 'string' || !image.trim())) {
       throw new Error(`Story ${story.slug} needs a title, cover, and gallery images.`)
     }
-    const optimize = (entry) => ({
-      ...entry,
-      image: getOptimizedUploadPath(entry.image),
-      thumbnail: getThumbnailUploadPath(entry.image),
+    const optimize = (image, index) => ({
+      image: getOptimizedUploadPath(image),
+      thumbnail: getThumbnailUploadPath(image),
+      alt: `${story.title.trim()}, photograph ${index + 1}`,
     })
-    return { ...story, cover: optimize(story.cover), images: story.images.map(optimize) }
+    const coverIndex = Math.max(0, story.images.indexOf(story.cover.image))
+    return { ...story, cover: optimize(story.cover.image, coverIndex), images: story.images.map(optimize) }
   }).sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || a.slug.localeCompare(b.slug))
 }

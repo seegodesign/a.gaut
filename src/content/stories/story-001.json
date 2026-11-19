@@ -1,5 +1,5 @@
 {
-  "order": 1,
+  "order": 2,
   "title": "Test Story Title",
   "slug": "story-001",
   "description": "",
@@ -8,24 +8,11 @@
   "designer": "Test designer",
   "client": "Test client",
   "cover": {
-    "image": "/uploads/a_gaut_1780077945_3907899508835593186_26951807.jpg",
-    "alt": "Test cover image description"
+    "image": "/uploads/a_gaut_1780077945_3907899508835593186_26951807.jpg"
   },
   "images": [
-    {
-      "image": "/uploads/a_gaut_1780077945_3907899508835593186_26951807.jpg",
-      "alt": "Test gallery image 1 description",
-      "caption": "Test gallery image 1 caption"
-    },
-    {
-      "image": "/uploads/a_gaut_1777037140_3882390755344295393_26951807.jpg",
-      "alt": "",
-      "caption": ""
-    },
-    {
-      "image": "/uploads/a_gaut_1777037140_3882390757995115737_26951807.jpg",
-      "alt": "",
-      "caption": ""
-    }
+    "/uploads/a_gaut_1780077945_3907899508835593186_26951807.jpg",
+    "/uploads/a_gaut_1777037140_3882390755344295393_26951807.jpg",
+    "/uploads/a_gaut_1777037140_3882390757995115737_26951807.jpg"
   ]
 }

@@ -1,6 +1,37 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { imageQuadTransform, restoreStoryCover } from './storyTransitions.js'
+import { imageQuadTransform, restoreStoryCover, startStoryTransition } from './storyTransitions.js'
+
+for (const [label, movingScroll, stoppedScroll] of [
+  ['fractional momentum', 120.43, 120],
+  ['infinite scroll wrapping', 4999.8, 0],
+]) {
+  test(`Opening a cover preserves its projected origin after stopping ${label}`, () => {
+    const points = [{ x: 10, y: 20 }, { x: 100, y: 20 }, { x: 100, y: 200 }, { x: 10, y: 200 }]
+    const origin = { points, scroll: movingScroll, viewportWidth: 1200, viewportHeight: 800 }
+    const motion = {
+      scroll: movingScroll,
+      setGalleryPaused(paused) {
+        assert.equal(paused, true)
+        assert.equal(this.storyOpen, true)
+        this.scroll = stoppedScroll
+      },
+    }
+    const captured = startStoryTransition(motion, 'first', origin)
+    assert.equal(captured.scroll, motion.scroll)
+    assert.equal(captured.points, points)
+    assert.equal(captured.slug, 'first')
+    assert.equal(motion.storyBridgeReady, false)
+    assert.equal(motion.autoScrollPaused, true)
+    assert.equal(origin.scroll, movingScroll)
+  })
+}
+
+test('Opening without a clicked mesh uses the regular story reveal', () => {
+  const motion = { scroll: 0 }
+  assert.equal(startStoryTransition(motion, 'first'), null)
+  assert.equal(motion.storyBridgeReady, true)
+})
 
 function project(matrix, x, y) {
   const values = matrix.slice(9, -1).split(',').map(Number)

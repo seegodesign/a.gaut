@@ -1,21 +1,18 @@
 {
+  "order": 3,
+  "title": "Test Story 2 Title",
   "slug": "story-002",
-  "title": "Story 02",
-  "description": "",
+  "description": "Test story 2 description",
   "date": "",
   "publisher": "",
   "designer": "",
   "client": "",
-  "order": 2,
   "cover": {
-    "image": "/uploads/a_gaut_1781549496_3920243768016469670_26951807.jpg",
-    "alt": ""
+    "image": "/uploads/a_gaut_1781549496_3920243768016469670_26951807.jpg"
   },
   "images": [
-    {
-      "image": "/uploads/a_gaut_1781549496_3920243768016469670_26951807.jpg",
-      "alt": "",
-      "caption": ""
-    }
+    "/uploads/a_gaut_1781549496_3920243768016469670_26951807.jpg",
+    "/uploads/a_gaut_1777037140_3882390750713786725_26951807.jpg",
+    "/uploads/a_gaut_1777037140_3882390762055141918_26951807.jpg"
   ]
 }

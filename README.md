@@ -41,7 +41,7 @@ CMS content is split by responsibility:
   background gradient colors and opacity.
 - `src/content/stories/*.json`: one document per story, including title, stable
   slug, description, Date, Publisher, Designer, Client, cover image, and ordered
-  gallery images with alt text and optional captions.
+  gallery images stored as an ordered array of upload paths.
 - `src/content/gallery-settings.json`: gallery ordering, auto-scroll, background
   overlay opacity, edge fade, and visual effects.
 - `src/content/seo-social.json`: search metadata and social sharing image.
@@ -49,7 +49,8 @@ CMS content is split by responsibility:
 
 In Sveltia, Site Identity, Appearance, Search & Sharing, and Contact Page are singleton
 pages. Stories is an entry collection: create a story, choose its cover, add
-credits, and arrange its images. Gallery Settings contains the separate behavior
+credits, and upload or select multiple gallery images at once. Drag the selected
+images to arrange them. Gallery Settings contains the separate behavior
 settings.
 
 Drag stories in the collection's reorder mode to curate the homepage order;
@@ -58,7 +59,10 @@ homepage covers only. Each story's image list always retains its curated order.
 The existing `randomizePhotoOrder` setting key is retained for compatibility.
 
 Date is stored as `YYYY-MM-DD`; Date, Publisher, Designer, Client, and description
-are optional. Image descriptions provide alt text. A cover appears inside the
+are optional. Image alt text is generated from the story title and its one-based
+gallery position, for example `Hotel Sacher, photograph 2`. Cover alt text uses
+its gallery position, or photograph 1 if it is not in the gallery. There are no
+per-image description or caption fields. A cover appears inside the
 story only when it is also included in that story's image list. Slugs must be
 unique, lowercase, and hyphen-separated; keep them stable when editing titles.
 
@@ -67,11 +71,11 @@ route during the build, including its title, canonical URL, and social preview.
 Opening a cover navigates with Astro's client router;
 the React island persists so the WebGL canvas, gallery position, and loaded
 textures survive. Back and Forward synchronize the viewer with the current URL.
-Closing a story navigates to `/`. Opening a shared URL or refreshing a story
+Closing a story returns to the index, preserving any active credit filter. Opening a shared URL or refreshing a story
 opens that story directly. Renaming a slug changes its public URL.
 
 The initial migration creates one story per former gallery image, preserving
-image order and captions. Story names are placeholders and credits are blank;
+image order. Story names are placeholders and credits are blank;
 edit these and group images into their actual projects in the CMS. Original
 uploads stay in the shared media library.
 
@@ -119,6 +123,19 @@ immediate image changes and no cover expansion.
 
 Loaded textures stay cached for smooth return visits through the infinite loop,
 and an image selected with the keyboard is requested immediately.
+
+### Credit filters
+
+Publisher, Designer, and Client credits in a story link to a filtered homepage.
+A filter matches the full credit within its own field, ignoring case and extra
+spaces. The homepage shows the selected credit, matching story count, and an
+All stories link to clear the filter. Empty results are shown explicitly.
+
+Filters are shareable query parameters such as `/?publisher=The+Local+Project`.
+They remain in the URL when opening a story and returning to the index; refresh
+and browser Back/Forward restore the same filter. Filtering compacts the layout
+without recreating the WebGL canvas or disposing already loaded textures.
+Existing credit fields remain plain text in the CMS; no migration is needed.
 
 ## Gallery controls
 

@@ -1,21 +1,16 @@
 {
-  "slug": "story-007",
+  "order": 8,
   "title": "Story 07",
+  "slug": "story-007",
   "description": "",
   "date": "",
   "publisher": "",
   "designer": "",
   "client": "",
-  "order": 7,
   "cover": {
-    "image": "/uploads/a_gaut_1777037140_3882390767105130799_26951807.jpg",
-    "alt": ""
+    "image": "/uploads/a_gaut_1777037140_3882390767105130799_26951807.jpg"
   },
   "images": [
-    {
-      "image": "/uploads/a_gaut_1777037140_3882390767105130799_26951807.jpg",
-      "alt": "",
-      "caption": ""
-    }
+    "/uploads/a_gaut_1777037140_3882390767105130799_26951807.jpg"
   ]
 }

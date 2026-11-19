@@ -1,3 +1,17 @@
+export function startStoryTransition(motion, slug, origin) {
+  // Freeze the clicked mesh before pausing Lenis. Stopping smooth scrolling
+  // can round its fractional position or wrap it at the infinite loop seam.
+  motion.storyOpen = true
+  motion.storySlug = slug
+  motion.storyLeaving = false
+  motion.storyBridgeReady = !origin
+  motion.autoScrollPaused = true
+  motion.setGalleryPaused?.(true)
+  // The projected corners still describe the frozen mesh. Validate future
+  // navigation against the stopped scroll value, not the pre-stop value.
+  return origin ? { ...origin, slug, scroll: motion.scroll } : null
+}
+
 // The returning DOM cover is removed immediately after this handoff. Restore
 // its WebGL counterpart synchronously, without waiting for a damped frame loop.
 export function restoreStoryCover(materials, images, slug) {

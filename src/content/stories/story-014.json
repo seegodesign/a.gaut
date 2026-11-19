@@ -1,21 +1,16 @@
 {
-  "slug": "story-014",
+  "order": 15,
   "title": "Story 14",
+  "slug": "story-014",
   "description": "",
   "date": "",
   "publisher": "",
   "designer": "",
   "client": "",
-  "order": 14,
   "cover": {
-    "image": "/uploads/artofinteriors_1771942500_3839436776553652069_1150551359.jpg",
-    "alt": ""
+    "image": "/uploads/artofinteriors_1771942500_3839436776553652069_1150551359.jpg"
   },
   "images": [
-    {
-      "image": "/uploads/artofinteriors_1771942500_3839436776553652069_1150551359.jpg",
-      "alt": "",
-      "caption": ""
-    }
+    "/uploads/artofinteriors_1771942500_3839436776553652069_1150551359.jpg"
   ]
 }
