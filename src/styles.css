@@ -593,6 +593,8 @@ body {
 .story-thumbnails img { display: block; width: 100%; height: 100%; object-fit: cover; }
 
 .story-viewer :focus-visible { outline: 1px solid var(--story-muted); outline-offset: 6px; }
+.story-viewer .story-wordmark:focus { outline: none; }
+.story-viewer .story-wordmark:focus-visible { text-decoration: underline; text-underline-offset: 0.3em; }
 .story-index:focus:not(:focus-visible) { outline: none; }
 
 .story-photograph {

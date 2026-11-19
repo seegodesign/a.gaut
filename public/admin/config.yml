@@ -5,6 +5,9 @@ backend:
   name: github
   repo: seegodesign/a.gaut
   branch: main
+  # Deploy Sveltia CMS Authenticator and attach this Worker custom domain.
+  # See README.md → GitHub sign-in for the required account setup.
+  base_url: https://a-gaut-sveltia-cms-auth.seegodesign.workers.dev
 
 # New uploads are committed here and served by Astro from `/uploads/...`.
 media_folder: /public/uploads

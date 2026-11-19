@@ -33,6 +33,46 @@ Sveltia CMS is configured in `public/admin/config.yml` and stores content as
 files in the Git repository. Changes made in the CMS are committed to the
 `main` branch and should trigger a new site deployment.
 
+### GitHub sign-in
+
+The CMS uses `https://cms-auth.agaut.com` for GitHub authentication. This is a
+separate Cloudflare Worker; publishing the Astro site does not deploy it.
+Complete the account setup before using **Sign In with GitHub**:
+
+1. Deploy the official [Sveltia CMS Authenticator](https://github.com/sveltia/sveltia-cms-auth)
+   using its Cloudflare deployment workflow.
+2. In the Worker's **Settings → Domains & Routes**, add `cms-auth.agaut.com`
+   as a Custom Domain (requires the `agaut.com` zone in that Cloudflare account).
+3. Register a [GitHub App](https://github.com/organizations/seegodesign/settings/apps/new)
+   for the repository owner. Use `https://www.agaut.com` as its homepage and
+   `https://cms-auth.agaut.com/callback` as its callback URL. Disable webhooks,
+   keep user token expiration enabled, and grant repository **Contents** and
+   **Pull requests** read/write access. Metadata read access is automatic.
+4. Install the app on **only** `seegodesign/a.gaut`.
+5. Set these Worker runtime variables, then deploy the Worker:
+
+   | Variable | Value |
+   | --- | --- |
+   | `GITHUB_CLIENT_ID` | The GitHub App's Client ID (not its App ID). |
+   | `GITHUB_CLIENT_SECRET` | A generated client secret; store as a Cloudflare secret. |
+   | `ALLOWED_DOMAINS` | `www.agaut.com,agaut.com` |
+
+6. Deploy this site, open `https://www.agaut.com/admin/`, and sign in with GitHub.
+   Each editor needs repository write access; signing in does not grant it.
+
+The CMS config fixes `site_domain` to `www.agaut.com` so local development can
+use the same provider. The authenticator still checks the actual browser
+origin: to enable local sign-in, temporarily add `localhost` to its
+`ALLOWED_DOMAINS`. Add exact preview hostnames if editors need preview access.
+If you choose another authentication hostname, update `backend.base_url` and
+the GitHub App callback URL together. Never put the client secret in the CMS
+config, `public/`, or committed files.
+
+Verify the completed setup by signing in, loading Stories, and saving an
+intended content edit. Confirm the commit appears on `main` and Cloudflare
+rebuilds the site. See the [official GitHub backend guide](https://sveltiacms.app/en/docs/backends/github)
+for authentication details.
+
 CMS content is split by responsibility:
 
 - `src/content/site.json`: site title, optional homepage headline, gallery
