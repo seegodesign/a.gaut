@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { imageQuadTransform } from '../lib/storyTransitions.js'
 import { getFilterSearch } from '../lib/storyFilters.js'
+import { imageReady } from '../lib/imageReady.js'
 
 const EXIT_DURATION = 620
 const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)'
@@ -63,6 +64,9 @@ function StoryPage({ story, origin, siteTitle, reducedMotion, leaving, onClose, 
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const entry = story.images[index]
+  // Mount the first image immediately. Its real load event can release the
+  // opening transition even if an off-DOM decode is delayed by navigation.
+  const displayedFrame = frame ?? { ...entry, index, initial: true }
   const move = (direction) => {
     if (!leaving) setIndex((current) => (current + direction + story.images.length) % story.images.length)
   }
@@ -98,9 +102,10 @@ function StoryPage({ story, origin, siteTitle, reducedMotion, leaving, onClose, 
     let cancelled = false
     const image = new Image()
     setFailed(false)
+    image.fetchPriority = 'high'
     image.src = entry.image
     // Keep the previous photograph on screen until the next has decoded.
-    image.decode().then(() => {
+    imageReady(image).then(() => {
       if (cancelled) return
       setPreviousFrame(frameRef.current)
       frameRef.current = { ...entry, index, initial: frameRef.current === null }
@@ -136,6 +141,8 @@ function StoryPage({ story, origin, siteTitle, reducedMotion, leaving, onClose, 
       onExitComplete()
     }
     const fallback = () => {
+      window.clearTimeout(handoffTimer)
+      animation?.cancel()
       setReady(true)
       setBridgeActive(false)
       onTransitionChange({ storyBridgeReady: !leaving })
@@ -156,10 +163,14 @@ function StoryPage({ story, origin, siteTitle, reducedMotion, leaving, onClose, 
       fallback()
       return cleanup
     }
-    // A stalled decoder must not keep the outgoing page mounted indefinitely.
-    if (leaving) exitTimer = window.setTimeout(finishExit, 1500)
+    // A cold load or stalled decoder must not keep the hero hidden behind the
+    // bridge indefinitely. Keep loading the photograph after this fallback.
+    exitTimer = window.setTimeout(leaving ? finishExit : () => {
+      cancelled = true
+      fallback()
+    }, leaving ? 1500 : 4000)
     const animate = async () => {
-      try { await bridge.decode() } catch {
+      try { await imageReady(bridge) } catch {
         if (!cancelled) {
           window.clearTimeout(exitTimer)
           fallback()
@@ -168,6 +179,7 @@ function StoryPage({ story, origin, siteTitle, reducedMotion, leaving, onClose, 
       }
       if (!leaving) await firstFrameReady.promise
       if (cancelled) return
+      window.clearTimeout(exitTimer)
       const bounds = surfaceRef.current.getBoundingClientRect()
       const ratio = bridge.naturalWidth / bridge.naturalHeight
       const width = Math.min(bounds.width, bounds.height * ratio)
@@ -267,7 +279,10 @@ function StoryPage({ story, origin, siteTitle, reducedMotion, leaving, onClose, 
                 aria-current={imageIndex === index ? 'true' : undefined}
                 onClick={() => { if (!leaving) setIndex(imageIndex) }}
               >
-                <img src={image.thumbnail} alt="" loading="lazy" decoding="async" width="180" height="180" />
+                {/* This story mounts in a closed dialog before showModal(). Load
+                    its small thumbnails immediately so visibility checks during
+                    dialog/navigation transitions cannot leave them deferred. */}
+                <img src={image.thumbnail} alt="" loading="eager" decoding="async" width="180" height="180" />
               </button>
             ))}
           </nav>
@@ -282,7 +297,15 @@ function StoryPage({ story, origin, siteTitle, reducedMotion, leaving, onClose, 
             aria-label={failed ? 'Retry photograph' : story.images.length > 1 ? 'View next photograph. Use arrow keys to move in either direction.' : 'Photograph'}
           >
             {previousFrame && <img key={`previous-${previousFrame.image}-${previousFrame.index}`} className="story-image-previous" src={previousFrame.image} alt="" />}
-            {frame && <img key={frame.image} className={`story-image-current${frame.initial && hasBridge ? ' is-initial' : ''}`} src={frame.image} alt={frame.alt || `${story.title}, photograph ${frame.index + 1}`} />}
+            <img
+              key={`${displayedFrame.image}-${attempt}`}
+              className={`story-image-current${displayedFrame.initial && hasBridge ? ' is-initial' : ''}`}
+              src={displayedFrame.image}
+              alt={displayedFrame.alt || `${story.title}, photograph ${displayedFrame.index + 1}`}
+              fetchPriority="high"
+              onLoad={() => firstFrameReady.resolve()}
+              onError={() => { setFailed(true); firstFrameReady.resolve() }}
+            />
             {failed && <span className="story-image-error" role="status">Photograph unavailable. Click to retry.</span>}
           </button>
           <figcaption className="story-image-note">
