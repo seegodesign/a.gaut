@@ -8,15 +8,20 @@ export default function App({
   initialStorySlug,
   introDuration,
   randomizePhotoOrder,
+  useOriginalPhotoAspectRatio,
   enableAutoScroll,
   autoScrollSpeed,
   enablePhotoFloating,
+  enablePhotoHover,
+  enablePhotoHoverLightening,
+  enableStoryTitleOnHover,
   enableDepthDarkening,
   enableDepthOfField,
   bokehStrength,
   backgroundOverlayOpacity,
   enableScrollMotionBlur,
   enableCarouselEdgeFade,
+  enableGalleryEntrance,
 }) {
   return (
     <Scene
@@ -25,15 +30,20 @@ export default function App({
       initialStorySlug={initialStorySlug}
       introDuration={introDuration}
       randomizePhotoOrder={randomizePhotoOrder}
+      useOriginalPhotoAspectRatio={useOriginalPhotoAspectRatio}
       enableAutoScroll={enableAutoScroll}
       autoScrollSpeed={autoScrollSpeed}
       enablePhotoFloating={enablePhotoFloating}
+      enablePhotoHover={enablePhotoHover}
+      enablePhotoHoverLightening={enablePhotoHoverLightening}
+      enableStoryTitleOnHover={enableStoryTitleOnHover}
       enableDepthDarkening={enableDepthDarkening}
       enableDepthOfField={enableDepthOfField}
       bokehStrength={bokehStrength}
       backgroundOverlayOpacity={backgroundOverlayOpacity}
       enableScrollMotionBlur={enableScrollMotionBlur}
       enableCarouselEdgeFade={enableCarouselEdgeFade}
+      enableGalleryEntrance={enableGalleryEntrance}
     />
   )
 }

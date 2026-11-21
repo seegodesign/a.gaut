@@ -82,21 +82,41 @@ CMS content is split by responsibility:
 - `src/content/stories/*.json`: one document per story, including title, stable
   slug, description, Date, Publisher, Designer, Client, cover image, and ordered
   gallery images stored as an ordered array of upload paths.
-- `src/content/gallery-settings.json`: gallery ordering, auto-scroll, background
-  overlay opacity, edge fade, and visual effects.
+- `src/content/gallery/*.json`: separate gallery settings documents for layout
+  and ordering (`layout.json`), scrolling (`scrolling.json`), photo motion
+  (`photo-motion.json`), depth and focus (`depth-focus.json`), and the story
+  viewer (`story-viewer.json`). Camera Entrance Animation in Layout & Ordering
+  starts the camera far away, quickly fades in preloaded photos, then eases toward
+  the gallery. It defaults to enabled, plays once, and skips movement for reduced
+  motion and direct story links. Turning it off retains the standard photo reveal.
+  Floating Photo Effect controls
+  ambient drift; Photo Hover Effect independently enlarges photos with a fixed
+  hover lift and adds no drift. Both
+  respect reduced-motion preferences. Lighten Photos on Hover independently
+  brightens carousel covers, with an instant change when reduced motion is enabled.
+  Story Title on Hover independently shows a centered light title over a dark
+  overlay on carousel covers. It defaults to enabled and changes instantly with
+  reduced motion.
 - `src/content/seo-social.json`: search metadata and social sharing image.
 - `src/content/contact.json`: representation and contact-page details.
 
 In Sveltia, Site Identity, Appearance, Search & Sharing, and Contact Page are singleton
 pages. Stories is an entry collection: create a story, choose its cover, add
 credits, and upload or select multiple gallery images at once. Drag the selected
-images to arrange them. Gallery Settings contains the separate behavior
-settings.
+images to arrange them. The Gallery Settings collection has five separate pages:
+Layout & Ordering, Scrolling, Photo Motion, Depth & Focus, and Story Viewer.
+Depth of Field and Scroll Motion Blur remain independently controllable.
 
 Drag stories in the collection's reorder mode to curate the homepage order;
 Sveltia saves an `order` value in each story. **Randomize Story Order** shuffles
 homepage covers only. Each story's image list always retains its curated order.
-The existing `randomizePhotoOrder` setting key is retained for compatibility.
+The `randomizePhotoOrder` setting is stored in `src/content/gallery/layout.json`.
+
+**Use Original Photo Aspect Ratio** shows homepage covers in their original
+proportions while keeping each depth lane's photo height and adjusting horizontal
+spacing to fit. It defaults to off (`useOriginalPhotoAspectRatio: false` in `layout.json`), retaining
+the fixed portrait frame. Photo dimensions are read at build time, so this setting
+preserves lazy texture loading and does not change images inside an opened story.
 
 Date is stored as `YYYY-MM-DD`; Date, Publisher, Designer, Client, and description
 are optional. Image alt text is generated from the story title and its one-based

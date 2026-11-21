@@ -1,9 +1,15 @@
 ---
 import { ClientRouter } from 'astro:transitions'
+import path from 'node:path'
+import sharp from 'sharp'
 import App from '../App.jsx'
 import appearance from '../content/appearance.json'
 import { prepareStories } from '../lib/stories.js'
-import gallerySettings from '../content/gallery-settings.json'
+import layoutSettings from '../content/gallery/layout.json'
+import scrollingSettings from '../content/gallery/scrolling.json'
+import photoMotionSettings from '../content/gallery/photo-motion.json'
+import depthSettings from '../content/gallery/depth-focus.json'
+import storyViewerSettings from '../content/gallery/story-viewer.json'
 import seoSocial from '../content/seo-social.json'
 import site from '../content/site.json'
 import { createBackgroundStyle, getBackgroundThemeColor } from '../lib/backgroundStyle.js'
@@ -13,6 +19,16 @@ import '../styles.css'
 const { initialStorySlug = null } = Astro.props
 const storyFiles = import.meta.glob('../content/stories/*.json', { eager: true, import: 'default' })
 const stories = prepareStories(Object.values(storyFiles))
+const useOriginalPhotoAspectRatio = layoutSettings.useOriginalPhotoAspectRatio === true
+if (useOriginalPhotoAspectRatio) {
+  const publicDirectory = path.resolve('public')
+  // Read the generated, orientation-corrected images without downloading extra
+  // textures in the browser or changing layout as lazy images arrive.
+  await Promise.all(stories.map(async (story) => {
+    const { width, height } = await sharp(path.join(publicDirectory, story.cover.image)).metadata()
+    story.cover.aspectRatio = width / height
+  }))
+}
 const activeStory = stories.find((story) => story.slug === initialStorySlug)
 
 const siteTitle = site.siteTitle?.trim() || 'Adrian Gaut'
@@ -147,16 +163,21 @@ const introDuration = animateSubhead
         transition:persist="portfolio-gallery"
         transition:persist-props
         introDuration={introDuration}
-        randomizePhotoOrder={gallerySettings.randomizePhotoOrder}
-        enableAutoScroll={gallerySettings.enableAutoScroll === true}
-        autoScrollSpeed={gallerySettings.autoScrollSpeed}
-        enablePhotoFloating={gallerySettings.enablePhotoFloating !== false}
-        enableDepthDarkening={gallerySettings.enableDepthDarkening === true}
-        enableDepthOfField={gallerySettings.enableDepthOfField !== false}
-        bokehStrength={gallerySettings.bokehStrength}
-        backgroundOverlayOpacity={gallerySettings.backgroundOverlayOpacity}
-        enableScrollMotionBlur={gallerySettings.enableScrollMotionBlur !== false}
-        enableCarouselEdgeFade={gallerySettings.enableCarouselEdgeFade !== false}
+        randomizePhotoOrder={layoutSettings.randomizePhotoOrder}
+        useOriginalPhotoAspectRatio={useOriginalPhotoAspectRatio}
+        enableAutoScroll={scrollingSettings.enableAutoScroll === true}
+        autoScrollSpeed={scrollingSettings.autoScrollSpeed}
+        enablePhotoFloating={photoMotionSettings.enablePhotoFloating !== false}
+        enablePhotoHover={photoMotionSettings.enablePhotoHover !== false}
+        enablePhotoHoverLightening={photoMotionSettings.enablePhotoHoverLightening !== false}
+        enableStoryTitleOnHover={photoMotionSettings.enableStoryTitleOnHover !== false}
+        enableDepthDarkening={depthSettings.enableDepthDarkening === true}
+        enableDepthOfField={depthSettings.enableDepthOfField !== false}
+        bokehStrength={depthSettings.bokehStrength}
+        backgroundOverlayOpacity={storyViewerSettings.backgroundOverlayOpacity}
+        enableScrollMotionBlur={scrollingSettings.enableScrollMotionBlur !== false}
+        enableCarouselEdgeFade={layoutSettings.enableCarouselEdgeFade !== false}
+        enableGalleryEntrance={layoutSettings.enableGalleryEntrance !== false}
         client:only="react"
       />
     </main>

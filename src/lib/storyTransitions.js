@@ -20,6 +20,14 @@ export function restoreStoryCover(materials, images, slug) {
   })
 }
 
+// Mobile browser chrome can resize the canvas while the story is open. The
+// frozen mesh is still the destination, but its old screen coordinates aren't.
+export function resolveStoryOrigin(origin, viewportWidth, viewportHeight) {
+  const current = origin?.measure ? origin.measure() : origin
+  return current?.viewportWidth === viewportWidth && current?.viewportHeight === viewportHeight
+    ? current : null
+}
+
 // Map a flat image to the four projected corners of its WebGL cover. Keeping
 // the perspective terms avoids a visible snap on tilted/floating photographs.
 export function imageQuadTransform(points, target) {

@@ -6,7 +6,7 @@
   "scripts": {
     "optimize:images": "node scripts/optimize-images.mjs",
     "predev": "npm run optimize:images",
-    "dev": "astro dev",
+    "dev": "astro dev --host",
     "prebuild": "npm run optimize:images",
     "build": "astro build",
     "preview": "astro preview",

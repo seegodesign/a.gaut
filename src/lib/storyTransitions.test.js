@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { imageQuadTransform, restoreStoryCover, startStoryTransition } from './storyTransitions.js'
+import { imageQuadTransform, resolveStoryOrigin, restoreStoryCover, startStoryTransition } from './storyTransitions.js'
 
 for (const [label, movingScroll, stoppedScroll] of [
   ['fractional momentum', 120.43, 120],
@@ -31,6 +31,35 @@ test('Opening without a clicked mesh uses the regular story reveal', () => {
   const motion = { scroll: 0 }
   assert.equal(startStoryTransition(motion, 'first'), null)
   assert.equal(motion.storyBridgeReady, true)
+})
+
+test('Returning after mobile browser chrome resizes uses the live mesh bounds', () => {
+  const current = {
+    viewportWidth: 390, viewportHeight: 740,
+    points: [{ x: 10, y: 140 }, { x: 170, y: 145 }, { x: 175, y: 400 }, { x: 15, y: 395 }],
+  }
+  const origin = {
+    viewportWidth: 390, viewportHeight: 664,
+    points: Array(4).fill({ x: 0, y: 0 }),
+    measure: () => current,
+  }
+  const destination = resolveStoryOrigin(origin, 390, 740)
+  assert.equal(destination, current)
+  const target = { left: 20, top: -80, width: 350, height: 480 }
+  const matrix = imageQuadTransform(destination.points, target)
+  ;[[0, 0], [350, 0], [350, 480], [0, 480]].forEach(([x, y], index) => {
+    const point = project(matrix, x, y)
+    assert.ok(Math.abs(point.x + target.left - current.points[index].x) < 0.00001)
+    assert.ok(Math.abs(point.y + target.top - current.points[index].y) < 0.00001)
+  })
+})
+
+test('A removed mesh or stale unmeasurable origin falls back to a fade', () => {
+  const origin = { viewportWidth: 390, viewportHeight: 664 }
+  assert.equal(resolveStoryOrigin(origin, 390, 740), null)
+  assert.equal(resolveStoryOrigin({ ...origin, measure: () => null }, 390, 664), null)
+  assert.equal(resolveStoryOrigin(null, 390, 664), null)
+  assert.equal(resolveStoryOrigin(origin, 390, 664), origin)
 })
 
 function project(matrix, x, y) {

@@ -261,9 +261,9 @@ collections:
     label: Gallery Settings
     icon: settings
     files:
-      - name: behavior
-        label: Gallery Behavior
-        file: /src/content/gallery-settings.json
+      - name: layout
+        label: Layout & Ordering
+        file: /src/content/gallery/layout.json
         format: json
         fields:
           - name: randomizePhotoOrder
@@ -272,6 +272,29 @@ collections:
             default: false
             required: false
             hint: Ignore the curated story order and shuffle story covers whenever the site loads. Images inside each story keep their saved order.
+          - name: useOriginalPhotoAspectRatio
+            label: Use Original Photo Aspect Ratio
+            widget: boolean
+            default: false
+            required: false
+            hint: Show homepage story covers in their original proportions. Turn off to use the fixed portrait frame. Gallery spacing adjusts to each photo's width.
+          - name: enableCarouselEdgeFade
+            label: Carousel Edge Fade
+            widget: boolean
+            default: true
+            required: false
+            hint: Fade photos near the left and right screen edges so they transition more softly into the carousel loop.
+          - name: enableGalleryEntrance
+            label: Camera Entrance Animation
+            widget: boolean
+            default: true
+            required: false
+            hint: Start carousel photos far away, fade them in quickly after preloading, then ease the camera toward them. Plays once on gallery entry and skips motion for reduced-motion visitors and direct story links.
+      - name: scrolling
+        label: Scrolling
+        file: /src/content/gallery/scrolling.json
+        format: json
+        fields:
           - name: enableAutoScroll
             label: Auto-Scroll Gallery
             widget: boolean
@@ -288,12 +311,46 @@ collections:
             step: 1
             required: false
             hint: Maximum horizontal speed in pixels per second when the mouse is near either edge. Higher values move the gallery faster.
+          - name: enableScrollMotionBlur
+            label: Scroll Motion Blur
+            widget: boolean
+            default: true
+            required: false
+            hint: Soften photos slightly during fast scrolling to make their movement feel smoother.
+      - name: photo-motion
+        label: Photo Motion
+        file: /src/content/gallery/photo-motion.json
+        format: json
+        fields:
           - name: enablePhotoFloating
             label: Floating Photo Effect
             widget: boolean
             default: true
             required: false
-            hint: Let photos drift gently and lift on hover. Turn this off to keep them still.
+            hint: Let photos drift gently in place. Hover movement is controlled separately.
+          - name: enablePhotoHover
+            label: Enlarge Photos on Hover
+            widget: boolean
+            default: true
+            required: false
+            hint: Enlarge photos by lifting them toward the viewer on hover. Drifting is controlled only by Floating Photo Effect. Respects reduced-motion preferences.
+          - name: enablePhotoHoverLightening
+            label: Lighten Photos on Hover
+            widget: boolean
+            default: true
+            required: false
+            hint: Brighten carousel photos on hover independently of hover lift and floating. Changes instantly with reduced motion.
+          - name: enableStoryTitleOnHover
+            label: Story Title on Hover
+            widget: boolean
+            default: true
+            required: false
+            hint: Show the story title centered in light text over a dark overlay on carousel hover. Independent of hover lift and lightening.
+      - name: depth-focus
+        label: Depth & Focus
+        file: /src/content/gallery/depth-focus.json
+        format: json
+        fields:
           - name: enableDepthDarkening
             label: Depth-Based Darkening
             widget: boolean
@@ -316,6 +373,11 @@ collections:
             step: 0.1
             required: false
             hint: Controls the intensity of out-of-focus blur. Has no effect when Depth of Field is turned off.
+      - name: story-viewer
+        label: Story Viewer
+        file: /src/content/gallery/story-viewer.json
+        format: json
+        fields:
           - name: backgroundOverlayOpacity
             label: Background Overlay Opacity
             widget: number
@@ -326,15 +388,3 @@ collections:
             step: 0.05
             required: false
             hint: Controls how dark the background and inactive photos become when a photo is opened. Use 0 for no darkening and 1 for black.
-          - name: enableScrollMotionBlur
-            label: Scroll Motion Blur
-            widget: boolean
-            default: true
-            required: false
-            hint: Soften photos slightly during fast scrolling to make their movement feel smoother.
-          - name: enableCarouselEdgeFade
-            label: Carousel Edge Fade
-            widget: boolean
-            default: true
-            required: false
-            hint: Fade photos near the left and right screen edges so they transition more softly into the carousel loop.

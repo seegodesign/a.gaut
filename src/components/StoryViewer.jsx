@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { imageQuadTransform } from '../lib/storyTransitions.js'
+import { imageQuadTransform, resolveStoryOrigin } from '../lib/storyTransitions.js'
 import { getFilterSearch } from '../lib/storyFilters.js'
 import { imageReady } from '../lib/imageReady.js'
 
@@ -43,14 +43,17 @@ export default function StoryViewer({ story, origin, siteTitle, reducedMotion, o
 
 function StoryPage({ story, origin, siteTitle, reducedMotion, leaving, onClose, onPresenceChange, onTransitionChange, onExitComplete, filter, onFilter, returnToCover }) {
   const dialogRef = useRef(null)
+  const initialFocusRef = useRef(null)
   const surfaceRef = useRef(null)
   const bridgeRef = useRef(null)
+  const paperRef = useRef(null)
   const interruptedBridge = useRef(null)
   const openingOrigin = useRef(origin)
   const hasBridge = !reducedMotion && origin && typeof window !== 'undefined' && origin.viewportWidth === window.innerWidth
     && origin.viewportHeight === window.innerHeight
   const [ready, setReady] = useState(!hasBridge)
   const [bridgeActive, setBridgeActive] = useState(Boolean(hasBridge))
+  const [exiting, setExiting] = useState(false)
   const firstFrameReady = useMemo(() => {
     let resolve
     const promise = new Promise((done) => { resolve = done })
@@ -88,6 +91,8 @@ function StoryPage({ story, origin, siteTitle, reducedMotion, leaving, onClose, 
       if (!dialog.matches(':modal')) {
         if (dialog.open) dialog.close()
         dialog.showModal()
+        // Start on the story content rather than the first header link.
+        initialFocusRef.current?.focus({ preventScroll: true })
       }
     }
     show()
@@ -127,12 +132,20 @@ function StoryPage({ story, origin, siteTitle, reducedMotion, leaving, onClose, 
   }, [previousFrame, reducedMotion])
 
   useLayoutEffect(() => {
-    const source = !leaving || returnToCover ? openingOrigin.current : null
+    const capturedSource = !leaving || returnToCover ? openingOrigin.current : null
     const bridge = bridgeRef.current
     let cancelled = false
     let animation
     let handoffTimer
     let exitTimer
+    let handoffFrame = 0
+    let paintedFrame = 0
+    const beginExit = () => {
+      if (!leaving) return
+      const paper = paperRef.current
+      paper.style.setProperty('--story-exit-opacity', window.getComputedStyle(paper).opacity)
+      setExiting(true)
+    }
     const finishExit = () => {
       if (cancelled) return
       // Restore the actual cover before removing the DOM image that conceals
@@ -145,6 +158,7 @@ function StoryPage({ story, origin, siteTitle, reducedMotion, leaving, onClose, 
       animation?.cancel()
       setReady(true)
       setBridgeActive(false)
+      beginExit()
       onTransitionChange({ storyBridgeReady: !leaving })
       if (leaving) exitTimer = window.setTimeout(finishExit, reducedMotion ? 0 : EXIT_DURATION)
     }
@@ -152,14 +166,15 @@ function StoryPage({ story, origin, siteTitle, reducedMotion, leaving, onClose, 
       cancelled = true
       window.clearTimeout(handoffTimer)
       window.clearTimeout(exitTimer)
+      window.cancelAnimationFrame(handoffFrame)
+      window.cancelAnimationFrame(paintedFrame)
       if (animation?.playState === 'running') {
         const style = window.getComputedStyle(bridge)
         interruptedBridge.current = { transform: style.transform, opacity: style.opacity, filter: style.filter }
       }
       animation?.cancel()
     }
-    if (reducedMotion || !source || source.viewportWidth !== window.innerWidth
-      || source.viewportHeight !== window.innerHeight) {
+    if (reducedMotion || !capturedSource) {
       fallback()
       return cleanup
     }
@@ -180,6 +195,15 @@ function StoryPage({ story, origin, siteTitle, reducedMotion, leaving, onClose, 
       if (!leaving) await firstFrameReady.promise
       if (cancelled) return
       window.clearTimeout(exitTimer)
+      const source = resolveStoryOrigin(
+        leaving ? capturedSource : { ...capturedSource, measure: undefined },
+        window.innerWidth,
+        window.innerHeight,
+      )
+      if (!source) {
+        fallback()
+        return
+      }
       const bounds = surfaceRef.current.getBoundingClientRect()
       const ratio = bridge.naturalWidth / bridge.naturalHeight
       const width = Math.min(bounds.width, bounds.height * ratio)
@@ -197,18 +221,16 @@ function StoryPage({ story, origin, siteTitle, reducedMotion, leaving, onClose, 
       const interrupted = interruptedBridge.current
       interruptedBridge.current = null
       setReady(true)
+      beginExit()
       onTransitionChange({ storyBridgeReady: true })
       // There is one visible owner of the image during the move. Reveal the
       // decoded hero only once the cover has reached exactly the same bounds.
-      handoffTimer = window.setTimeout(() => {
-        if (leaving) onTransitionChange({ storyBridgeReady: false })
-        else setBridgeActive(false)
-      }, leaving ? EXIT_DURATION * 0.82 : 950 * 0.78)
+      if (!leaving) handoffTimer = window.setTimeout(() => setBridgeActive(false), 950 * 0.78)
       animation = bridge.animate(leaving ? [
         { ...(interrupted ?? { transform: 'none', opacity: 0, filter: 'brightness(1)' }), easing: 'linear' },
         { transform: 'none', opacity: 1, offset: 0.12, easing: EASE },
         { transform, filter: brightness, opacity: 1, offset: 0.82 },
-        { transform, filter: brightness, opacity: 0 },
+        { transform, filter: brightness, opacity: 1 },
       ] : [
         { ...(interrupted ?? { transform, filter: brightness, opacity: 1 }), easing: EASE },
         { transform: 'none', filter: 'brightness(1)', opacity: 1, offset: 0.78 },
@@ -217,7 +239,14 @@ function StoryPage({ story, origin, siteTitle, reducedMotion, leaving, onClose, 
       if (leaving) {
         // Completion follows the real animation, including decode time. A
         // separate 620ms dismissal timer could cancel the cover handoff early.
-        void animation.finished.then(finishExit, () => {})
+        void animation.finished.then(() => {
+          if (cancelled) return
+          onTransitionChange({ storyBridgeReady: false })
+          // Keep the DOM cover opaque until WebGL has drawn the restored mesh.
+          handoffFrame = requestAnimationFrame(() => {
+            paintedFrame = requestAnimationFrame(finishExit)
+          })
+        }, () => {})
       }
     }
     void animate()
@@ -234,7 +263,7 @@ function StoryPage({ story, origin, siteTitle, reducedMotion, leaving, onClose, 
   return (
     <dialog
       ref={dialogRef}
-      className={`story-viewer${leaving ? ' is-leaving' : ''}${!ready ? ' is-preparing' : ''}${bridgeActive && !leaving ? ' has-image-bridge' : ''}`}
+      className={`story-viewer${leaving ? ' is-leaving' : ''}${leaving && exiting ? ' is-exiting' : ''}${!ready ? ' is-preparing' : ''}${bridgeActive && !leaving ? ' has-image-bridge' : ''}`}
       aria-labelledby="story-title"
       data-lenis-prevent
       onCancel={close}
@@ -245,12 +274,12 @@ function StoryPage({ story, origin, siteTitle, reducedMotion, leaving, onClose, 
         move(event.key === 'ArrowRight' ? 1 : -1)
       }}
     >
-      <div className="story-paper" />
+      <div ref={paperRef} className="story-paper" />
       <header className="story-masthead">
         <a href={`/${getFilterSearch(filter)}`} onClick={close} className="brand-signature story-wordmark">{siteTitle}</a>
-        <a href={`/${getFilterSearch(filter)}`} onClick={close} className="story-index" autoFocus>BACK</a>
+        <a href={`/${getFilterSearch(filter)}`} onClick={close} className="story-index">BACK</a>
       </header>
-      <div className="story-layout">
+      <div ref={initialFocusRef} className="story-layout" tabIndex={-1}>
         <aside className="story-sidebar">
           <div className="story-information">
             <h2 id="story-title">{story.title}</h2>
@@ -286,6 +315,7 @@ function StoryPage({ story, origin, siteTitle, reducedMotion, leaving, onClose, 
               </button>
             ))}
           </nav>
+          <a href={`/${getFilterSearch(filter)}`} onClick={close} className="story-back">BACK</a>
         </aside>
         <figure className="story-photograph">
           <button

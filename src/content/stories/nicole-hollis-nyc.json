@@ -1,0 +1,30 @@
+{
+  "order": 3,
+  "title": "Nicole Hollis NYC",
+  "slug": "nicole-hollis-nyc",
+  "description": "",
+  "date": "2026-11-21",
+  "publisher": "Test",
+  "designer": "Test",
+  "client": "Nicole Hollis",
+  "cover": {
+    "image": "/uploads/25066_nicolehollis_nyc_davidrafoul_05-1.jpg"
+  },
+  "images": [
+    "/uploads/25066_nicolehollis_nyc_alexandrakohl_37-1.jpg",
+    "/uploads/25066_nicolehollis_nyc_davidrafoul_05-1.jpg",
+    "/uploads/25066_nicolehollis_nyc_davidsparrow_54-1.jpg",
+    "/uploads/25066_nicolehollis_nyc_dougallpaulson_48-1.jpg",
+    "/uploads/25066_nicolehollis_nyc_nicole_160-1.jpg",
+    "/uploads/25066_nicolehollis_nyc_peterspeliopoulos_12-1.jpg",
+    "/uploads/25066_nicoleholliscollection_9-10-25_01-1.jpg",
+    "/uploads/25066_nicoleholliscollection_9-10-25_16-1.jpg",
+    "/uploads/25066_nicoleholliscollection_9-10-25_19-1.jpg",
+    "/uploads/25066_nicoleholliscollection_9-10-25_21-1.jpg",
+    "/uploads/25066_nicoleholliscollection_9-10-25_27-1.jpg",
+    "/uploads/25066_nicoleholliscollection_9-10-25_29-1.jpg",
+    "/uploads/25066_nicoleholliscollection_9-10-25_30-1.jpg",
+    "/uploads/25066_nicoleholliscollection_9-10-25_41-1.jpg",
+    "/uploads/25066_nicoleholliscollection_9-10-25_55-1.jpg"
+  ]
+}
