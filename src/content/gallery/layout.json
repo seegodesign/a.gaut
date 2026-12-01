@@ -1,4 +1,6 @@
 {
+  "enable3DCarouselDesktop": true,
+  "enable3DCarouselMobile": false,
   "randomizePhotoOrder": false,
   "useOriginalPhotoAspectRatio": true,
   "enableCarouselEdgeFade": false,

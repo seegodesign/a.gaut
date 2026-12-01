@@ -4,6 +4,7 @@ export function startStoryTransition(motion, slug, origin) {
   motion.storyOpen = true
   motion.storySlug = slug
   motion.storyLeaving = false
+  motion.mobileStoryExit = false
   motion.storyBridgeReady = !origin
   motion.autoScrollPaused = true
   motion.setGalleryPaused?.(true)

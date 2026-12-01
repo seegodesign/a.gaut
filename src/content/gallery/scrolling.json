@@ -1,5 +1,8 @@
 {
-  "enableAutoScroll": true,
-  "autoScrollSpeed": 10,
+  "enableAutoScrollDesktop": true,
+  "autoScrollSpeedDesktop": 10,
+  "enableAutoScrollMobile": false,
+  "autoScrollSpeedMobile": 10,
+  "mobileSwipeSensitivity": 0.15,
   "enableScrollMotionBlur": false
 }

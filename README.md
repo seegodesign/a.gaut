@@ -97,6 +97,15 @@ CMS content is split by responsibility:
   Story Title on Hover independently shows a centered light title over a dark
   overlay on carousel covers. It defaults to enabled and changes instantly with
   reduced motion.
+  On mobile (900px and below), the first tap smoothly centers the cover, then
+  fades in its title overlay
+  (centering is skipped when the tapped cover is within 50 screen pixels of center)
+  and “Tap again to view story”; a second tap on that cover opens the story.
+  Tapping another cover switches the preview. Swiping or tapping empty space
+  dismisses it. Auto-scroll pauses while a preview is visible. This mobile
+  preview remains available when desktop Story Title on Hover is disabled.
+  Mobile canvas resolution follows device pixel density up to 2× for sharper
+  titles and tap hints on high-density screens.
 - `src/content/seo-social.json`: search metadata and social sharing image.
 - `src/content/contact.json`: representation and contact-page details.
 
@@ -107,10 +116,49 @@ images to arrange them. The Gallery Settings collection has five separate pages:
 Layout & Ordering, Scrolling, Photo Motion, Depth & Focus, and Story Viewer.
 Depth of Field and Scroll Motion Blur remain independently controllable.
 
+Scrolling has separate **Auto-Scroll** toggles and **Auto-Scroll Speed** settings
+for desktop (above 900px) and mobile (900px and below), stored as
+`enableAutoScrollDesktop`, `autoScrollSpeedDesktop`, `enableAutoScrollMobile`,
+and `autoScrollSpeedMobile` in `scrolling.json`. Speeds range from 5 to 200 pixels
+per second. Older documents fall back to their shared `enableAutoScroll` and
+`autoScrollSpeed` values. Manual swipe and inertia behavior stays the same.
+
+The mobile homepage tracks raw finger distance directly, without a swipe
+multiplier or easing while the finger is down. In flat mode, one screen pixel
+of finger travel moves the photos one pixel. In 3D mode, the touched photo is
+the reference depth; other depth lanes retain perspective parallax. Momentum
+starts only after release, and touching again stops it immediately.
+That stopping tap does not preview, center, or open a cover; tap again to select.
+
+**Story Swipe Sensitivity — Mobile** (`mobileSwipeSensitivity` in `scrolling.json`)
+controls the optional mobile story carousel only. It ranges from 0.05 to 2 and
+defaults to 0.35. Higher values move farther per swipe.
+
+**Photo Carousel — Mobile** (`enableMobileStoryCarousel` in `story-viewer.json`)
+switches story photos to a continuous horizontal carousel at 900px and below.
+It defaults to enabled, including for older documents, and shares the homepage's
+release inertia. Swipe distance is converted from the homepage's 3D camera
+scale into screen pixels, so the same sensitivity produces comparable visible
+travel. Dragging follows the finger immediately, then uses the shared release
+decay. Thumbnails, arrow keys, and taps
+scroll to photos instead of crossfading. Full-size images load near the current
+photo, and reduced-motion visitors skip the animated movement. Turn it off to
+restore swipe-to-crossfade navigation. Desktop keeps the existing crossfades.
+
 Drag stories in the collection's reorder mode to curate the homepage order;
 Sveltia saves an `order` value in each story. **Randomize Story Order** shuffles
 homepage covers only. Each story's image list always retains its curated order.
 The `randomizePhotoOrder` setting is stored in `src/content/gallery/layout.json`.
+
+**3D Carousel — Desktop** (`enable3DCarouselDesktop`) and **3D Carousel — Mobile**
+(`enable3DCarouselMobile`) independently choose the carousel layout in Layout &
+Ordering. Both default to enabled, including when absent from older documents.
+Mobile applies at 900px and below; desktop applies above 900px. Turn either off
+for a single centered row with equal photo heights and no depth offsets, floating,
+hover lift, depth darkening, or depth of field. Original aspect ratios, hover
+titles and lightening, entrance animation, edge fade, and scroll motion blur still
+follow their own settings. Both layouts share the same swipe, drag, keyboard,
+auto-scroll, and inertia behavior.
 
 **Use Original Photo Aspect Ratio** shows homepage covers in their original
 proportions while keeping each depth lane's photo height and adjusting horizontal
@@ -203,9 +251,15 @@ Existing credit fields remain plain text in the CMS; no migration is needed.
 - Click and drag to scrub the gallery; a fast release throws it with momentum.
 - Click or tap a cover to open its full-page story. The cover moves into the
   photograph area while metadata and the thumbnail grid appear beside it.
+- On mobile (900px and below), swipe left on the main photograph for the next
+  photo or right for the previous one. Vertical scrolling and pinch zoom remain
+  available; a swipe advances once without triggering tap-to-advance.
 - Select a thumbnail, click the main photograph, or use `Left Arrow`/`Right Arrow`
-  to move through the story. Images crossfade after decoding.
+  to move through the story. Images scroll in the mobile carousel; desktop and
+  mobile with Photo Carousel turned off crossfade after decoding.
 - Press `Escape` or choose Index to return to the gallery at its previous position.
+  On mobile, BACK fades out the story, then fades in the homepage carousel.
+  Reduced-motion visitors return immediately.
 - On desktop, thumbnails and metadata occupy a quarter of the layout; the main
   photograph occupies the remaining three quarters. On phones the photograph
   appears above the thumbnail grid and metadata.
@@ -213,10 +267,11 @@ Existing credit fields remain plain text in the CMS; no migration is needed.
   adding visible controls to the homepage.
 - Outside the viewer, `Left Arrow`/`Right Arrow` selects a story cover.
 - The viewer traps focus and pauses automatic gallery movement while open.
-- When enabled in Site Settings, auto-scroll advances the gallery until a
+- When enabled in Gallery Settings → Scrolling, auto-scroll advances the gallery until a
   photograph is opened and resumes after it is closed. Mouse position controls
   its direction and speed: left reverses, center stops, and right advances. The
-  maximum speed is configurable in Site Settings.
+  maximum speed and enablement are configurable independently for desktop and
+  mobile. Touch devices advance automatically, pausing for swipes and their inertia.
 
 The site respects the operating system's `prefers-reduced-motion` setting,
 including disabling automatic scrolling.

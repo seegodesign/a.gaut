@@ -17,19 +17,21 @@ import { getStoryPath } from '../lib/storyRoutes.js'
 import { getFilterSearch, matchesStoryFilter, storyFilterKey } from '../lib/storyFilters.js'
 import { useGalleryFilter } from '../hooks/useGalleryFilter.js'
 import { restoreStoryCover, startStoryTransition } from '../lib/storyTransitions.js'
-import { getGalleryCameraX, getGalleryFocusScroll, getGalleryScrollStrength } from '../lib/galleryScroll.js'
+import { GALLERY_CAMERA_Z as CAMERA_Z, GALLERY_FOV, GALLERY_FOREGROUND_Z, getGalleryCameraX, getGalleryFocusScroll, getGalleryScreenScale, getGalleryScrollStrength } from '../lib/galleryScroll.js'
+import { createDirectTouch } from '../lib/directTouch.js'
+import { DEFAULT_MOBILE_SWIPE_SENSITIVITY, MIN_MOBILE_SWIPE_SENSITIVITY, MAX_MOBILE_SWIPE_SENSITIVITY } from '../lib/carouselMotion.js'
 
 // Three.js uses its own 3D coordinate system. The camera sits at z = 12 and
 // looks toward the gallery. Each lane gives photos a height and 3D position.
-const CAMERA_Z = 12
 const ENTRANCE_CAMERA_OFFSET = 30
 const ENTRANCE_FADE_SECONDS = 0.18
 const ENTRANCE_TRAVEL_SECONDS = 2.4
 const LANE_STYLES = {
   1: { height: 3.05, y: 0.55, z: -3.1 },
   2: { height: 3.75, y: 0.05, z: -0.5 },
-  3: { height: 6.55, y: -0.35, z: 0.75 },
+  3: { height: 6.55, y: -0.35, z: GALLERY_FOREGROUND_Z },
 }
+const FLAT_CAROUSEL_STYLE = { height: 6.55, y: 0, z: GALLERY_FOREGROUND_Z }
 const DEEPEST_LANE_Z = Math.min(...Object.values(LANE_STYLES).map(({ z }) => z))
 // Shift the repeating strip left so its first foreground photo is already
 // visible on the left side when the camera begins at x = 0.
@@ -55,13 +57,10 @@ const PRELOAD_PROGRESS_TRANSITION_MS = 700
 const SMOOTH_SCROLL_LERP = 0.02
 const AUTO_SCROLL_POINTER_DEAD_ZONE = 0.08
 const DRAG_ACTIVATION_DISTANCE = 5
+const TAP_CENTER_THRESHOLD_PX = 50
 const DRAG_SCROLL_MULTIPLIER = 0.35
 const DRAG_INERTIA_DURATION_MS = 650
 const DRAG_MAX_THROW_VIEWPORTS = 1.5
-const TOUCH_INERTIA_LERP = 0.025
-// Lenis applies exponential damping at a normalized 60 Hz. Matching the
-// remaining distance to this decay preserves velocity when the finger lifts.
-const TOUCH_INERTIA_DECAY_PER_MS = TOUCH_INERTIA_LERP * 60 / 1000
 // Begin downloading photographs just outside the camera view. This gives the
 // browser time to decode the next few images without requesting the whole CMS
 // library when the page first opens.
@@ -83,13 +82,15 @@ function seededUnit(index, salt) {
 
 // Rasterize only hovered titles; the shader keeps text attached to its photo,
 // including depth occlusion, without loading additional photograph textures.
-function createHoverTitleTexture(title, aspectRatio, fontFamily) {
+function createHoverTitleTexture(title, aspectRatio, fontFamily, showTapHint = false) {
   const canvas = document.createElement('canvas')
-  canvas.width = 1024
-  canvas.height = Math.round(canvas.width / aspectRatio)
+  // Photos within a lane share a height. Match that with a fixed texture
+  // height so wide photos do not enlarge the same rasterized font.
+  canvas.height = 1280
+  canvas.width = Math.max(1, Math.round(canvas.height * aspectRatio))
   const context = canvas.getContext('2d')
   const maxWidth = canvas.width * 0.8
-  let fontSize = Math.min(52, canvas.height * 0.1)
+  let fontSize = Math.min(42, canvas.height * 0.08)
   let lines
   do {
     context.font = `500 ${fontSize}px ${fontFamily}`
@@ -108,16 +109,23 @@ function createHoverTitleTexture(title, aspectRatio, fontFamily) {
         else lines[lines.length - 1] += character
       }
     }
-    if (lines.length * fontSize * 1.3 <= canvas.height * 0.75) break
+    if ((lines.length * 1.3 + (showTapHint ? 2 : 0)) * fontSize <= canvas.height * 0.75) break
     fontSize *= 0.9
   } while (fontSize > 8)
   context.fillStyle = '#ffffff'
   context.textAlign = 'center'
   context.textBaseline = 'middle'
+  const titleCenterY = canvas.height / 2 - (showTapHint ? fontSize * 0.7 : 0)
   lines.forEach((line, index) => {
-    context.fillText(line, canvas.width / 2, canvas.height / 2 + (index - (lines.length - 1) / 2) * fontSize * 1.3)
+    context.fillText(line, canvas.width / 2, titleCenterY + (index - (lines.length - 1) / 2) * fontSize * 1.3)
   })
+  if (showTapHint) {
+    context.font = `400 ${fontSize * 0.55}px ${fontFamily}`
+    context.fillText('Tap again to view story', canvas.width / 2,
+      titleCenterY + (lines.length - 1) / 2 * fontSize * 1.3 + fontSize * 1.5)
+  }
   const texture = new THREE.CanvasTexture(canvas)
+  texture.userData.showTapHint = showTapHint
   texture.colorSpace = THREE.SRGBColorSpace
   return texture
 }
@@ -209,7 +217,7 @@ function CanvasSizeSync() {
 }
 
 // Calculate the lane, size, and 3D position of every gallery image.
-function createGalleryLayout(images, useOriginalPhotoAspectRatio = false) {
+function createGalleryLayout(images, useOriginalPhotoAspectRatio = false, enable3DCarousel = true) {
   const lanes = []
 
   // Avoid putting two neighboring images in the same depth lane.
@@ -234,14 +242,14 @@ function createGalleryLayout(images, useOriginalPhotoAspectRatio = false) {
   let cursor = 0
   const items = images.map((entry, index) => {
     const lane = lanes[index]
-    const laneStyle = LANE_STYLES[lane]
+    const laneStyle = enable3DCarousel ? LANE_STYLES[lane] : FLAT_CAROUSEL_STYLE
     const aspectRatio = useOriginalPhotoAspectRatio
       && Number.isFinite(entry.aspectRatio) && entry.aspectRatio > 0
       ? entry.aspectRatio
       : 0.8
     const width = laneStyle.height * aspectRatio
-    const gap = 0.42 + seededUnit(index, 9.4) * 0.65
-    const overlap = 0.08 + seededUnit(index, 7.7) * 0.16
+    const gap = enable3DCarousel ? 0.42 + seededUnit(index, 9.4) * 0.65 : 0.55
+    const overlap = enable3DCarousel ? 0.08 + seededUnit(index, 7.7) * 0.16 : 0
     const item = {
       src: entry.image,
       textureIndex: index,
@@ -249,7 +257,7 @@ function createGalleryLayout(images, useOriginalPhotoAspectRatio = false) {
       width,
       height: laneStyle.height,
       x: GALLERY_START_X + cursor + width / 2,
-      y: laneStyle.y + (seededUnit(index, 11.2) - 0.5) * 0.18,
+      y: laneStyle.y + (enable3DCarousel ? (seededUnit(index, 11.2) - 0.5) * 0.18 : 0),
       z: laneStyle.z,
     }
 
@@ -270,6 +278,7 @@ function GalleryPlanes({
   onFocusPlane,
   focusPointRef,
   reducedMotion,
+  compactViewport,
   enablePhotoFloating,
   enablePhotoHover,
   enablePhotoHoverLightening,
@@ -293,6 +302,11 @@ function GalleryPlanes({
   const backdropRef = useRef(null)
   const meshRefs = useRef(new Map())
   const hoveredKeyRef = useRef(null)
+  useEffect(() => {
+    motionRef.current.tapPreviewKey = null
+    hoveredKeyRef.current = null
+    return () => { motionRef.current.tapPreviewKey = null }
+  }, [layout, compactViewport, motionRef])
   const focusAnimationActiveRef = useRef(false)
   const initialPreloadRef = useRef(null)
   const textureLoader = useMemo(() => new THREE.TextureLoader(), [])
@@ -422,7 +436,7 @@ function GalleryPlanes({
         )
       }
       material.customProgramCacheKey = () => (
-        `gallery-material-${enableScrollMotionBlur ? 'blur' : 'sharp'}-${enableDepthDarkening ? 'depth' : 'flat'}-${enableCarouselEdgeFade ? 'edgefade' : 'solid'}-${enablePhotoHoverLightening ? 'hoverlight' : 'plain'}-${enableStoryTitleOnHover ? 'title' : 'untitled'}-v6`
+        `gallery-material-${enableScrollMotionBlur ? 'blur' : 'sharp'}-${enableDepthDarkening ? 'depth' : 'flat'}-${enableCarouselEdgeFade ? 'edgefade' : 'solid'}-${enablePhotoHoverLightening ? 'hoverlight' : 'plain'}-${enableStoryTitleOnHover ? 'title' : 'untitled'}-v8`
       )
 
       return material
@@ -440,7 +454,13 @@ function GalleryPlanes({
 
   useLayoutEffect(() => {
     motionRef.current.restoreStoryCover = (slug) => restoreStoryCover(materials, images, slug)
-    return () => { motionRef.current.restoreStoryCover = null }
+    motionRef.current.hideGalleryPhotos = () => {
+      materials.forEach((material) => { material.userData.storyOpacityUniform.value = 0 })
+    }
+    return () => {
+      motionRef.current.restoreStoryCover = null
+      motionRef.current.hideGalleryPhotos = null
+    }
   }, [images, materials, motionRef])
 
   const reportPreloadProgress = useCallback(() => {
@@ -632,13 +652,20 @@ function GalleryPlanes({
       // opaque and transparent here can reorder overlapping photographs.
       const active = images[textureIndex].story.slug === motionRef.current.storySlug
       const { storyOpen, storyLeaving, storyBridgeReady } = motionRef.current
-      const visible = !storyOpen || (storyLeaving && !active) || (active && !storyBridgeReady)
+      const visible = !motionRef.current.mobileStoryExit
+        && (!storyOpen || (storyLeaving && !active) || (active && !storyBridgeReady))
       const uniform = material.userData.storyOpacityUniform
       uniform.value = reducedMotion ? Number(visible)
         : THREE.MathUtils.damp(uniform.value, Number(visible), active ? 18 : 6, delta)
     })
 
-    const hovered = instances.find((instance) => instance.key === hoveredKeyRef.current)
+    if (motionRef.current.storyOpen || motionRef.current.isDragging) {
+      motionRef.current.tapPreviewKey = null
+    }
+    const hoveredKey = motionRef.current.tapPreviewKey
+      ? (motionRef.current.tapPreviewReady ? motionRef.current.tapPreviewKey : null)
+      : hoveredKeyRef.current
+    const hovered = instances.find((instance) => instance.key === hoveredKey)
     materials.forEach((material, textureIndex) => {
       const uniform = material.userData.hoverTitleUniform
       const target = enableStoryTitleOnHover
@@ -670,7 +697,7 @@ function GalleryPlanes({
 
     // Floating and an active hover need continuous frames. Otherwise, stop
     // updating meshes once they have returned to their resting positions.
-    const hoverActive = enablePhotoHover && hoveredKeyRef.current !== null
+    const hoverActive = enablePhotoHover && hoveredKey !== null
     if ((reducedMotion || (!enablePhotoFloating && !hoverActive))
       && selectedKey === null
       && !focusAnimationActiveRef.current) return
@@ -720,7 +747,7 @@ function GalleryPlanes({
       } else if (!reducedMotion && !selected) {
         // Only floating adds drift; hover lift stays at a fixed destination.
         const floatTime = clock.elapsedTime + instance.textureIndex * 0.37
-        const isHovered = enablePhotoHover && instance.key === hoveredKeyRef.current
+        const isHovered = enablePhotoHover && instance.key === hoveredKey
         const hoverBoost = isHovered ? 1 : 0
         const floatAmount = enablePhotoFloating ? 1 : 0
 
@@ -841,9 +868,48 @@ function GalleryPlanes({
           material={materials[item.textureIndex]}
           position={[item.baseX, item.y, item.z]}
           scale={[item.width, item.height, 1]}
+          onPointerDown={(event) => {
+            if (event.pointerType === 'touch') motionRef.current.touchPlaneZ = event.object.position.z
+          }}
           onClick={(event) => {
             event.stopPropagation()
-            if (motionRef.current.suppressNextClick) return
+            if (motionRef.current.suppressNextClick || event.delta > DRAG_ACTIVATION_DISTANCE) return
+            if (compactViewport && motionRef.current.stopOnlyTap) return
+            if (compactViewport && motionRef.current.tapPreviewKey !== item.key) {
+              const titleMap = materials[item.textureIndex].userData.hoverTitleMapUniform
+              if (!titleMap.value || !titleMap.value.userData.showTapHint) {
+                titleMap.value?.dispose()
+                titleMap.value = createHoverTitleTexture(
+                  images[item.textureIndex].story.title,
+                  item.width / item.height,
+                  getComputedStyle(gl.domElement).fontFamily,
+                  true,
+                )
+              }
+              motionRef.current.tapPreviewKey = item.key
+              motionRef.current.tapPreviewReady = false
+              const previewRequest = {}
+              motionRef.current.tapPreviewRequest = previewRequest
+              materials[item.textureIndex].userData.hoverTitleUniform.value = 0
+              focusAnimationActiveRef.current = true
+              const revealPreview = () => {
+                if (motionRef.current.tapPreviewKey === item.key
+                  && motionRef.current.tapPreviewRequest === previewRequest) {
+                  motionRef.current.tapPreviewReady = true
+                }
+              }
+              // Measure the tapped loop copy at its current depth in CSS pixels.
+              event.object.updateWorldMatrix(true, false)
+              const center = new THREE.Vector3().setFromMatrixPosition(event.object.matrixWorld).project(event.camera)
+              const distanceFromCenter = Math.abs(center.x * gl.domElement.getBoundingClientRect().width / 2)
+              if (distanceFromCenter <= TAP_CENTER_THRESHOLD_PX) revealPreview()
+              else onFocusPlane(item.x, layout.cycleWidth, {
+                pauseAutoScroll: false,
+                onComplete: revealPreview,
+              })
+              return
+            }
+            if (compactViewport && !motionRef.current.tapPreviewReady) return
 
             // Clicking the selected image again closes it.
             if (selectedKey === item.textureIndex) {
@@ -883,10 +949,11 @@ function GalleryPlanes({
             setSelectedKey(item.textureIndex, { ...measure(), measure, scroll: motionRef.current.scroll })
           }}
           onPointerEnter={(event) => {
-            if (event.pointerType === 'touch') return
+            if (compactViewport || event.pointerType === 'touch') return
             event.stopPropagation()
             const titleMap = materials[item.textureIndex].userData.hoverTitleMapUniform
-            if (enableStoryTitleOnHover && !titleMap.value) {
+            if (!compactViewport && enableStoryTitleOnHover && (!titleMap.value || titleMap.value.userData.showTapHint)) {
+              titleMap.value?.dispose()
               titleMap.value = createHoverTitleTexture(
                 images[item.textureIndex].story.title,
                 item.width / item.height,
@@ -911,12 +978,14 @@ function GalleryPlanes({
 }
 
 // Keep the Three.js camera synchronized with the horizontal page scroll.
-function CameraRig({ layout, motionRef, reducedMotion, enableGalleryEntrance, photosCanReveal }) {
+function CameraRig({ layout, motionRef, reducedMotion, enable3DCarousel, enableGalleryEntrance, photosCanReveal }) {
   const dollyRef = useRef(0)
   const entranceTimeRef = useRef(0)
   const entranceCompleteRef = useRef(!enableGalleryEntrance || reducedMotion)
 
-  useFrame(({ camera }, delta) => {
+  useFrame(({ camera, size }, delta) => {
+    motionRef.current.cameraZ = camera.position.z
+    motionRef.current.viewportHeight = size.height
     // Opening a story during entry finishes the camera move immediately so its
     // measured cover and return transition keep the normal gallery framing.
     if (reducedMotion || !enableGalleryEntrance || motionRef.current.storyOpen) {
@@ -927,6 +996,10 @@ function CameraRig({ layout, motionRef, reducedMotion, enableGalleryEntrance, ph
     motionRef.current.galleryLayoutChanged = false
     const { scroll, scrollStrength, velocity } = motionRef.current
     const cameraX = getGalleryCameraX(scroll, layout.cycleWidth, scrollStrength)
+    if (motionRef.current.directTouchActive) {
+      camera.position.x = cameraX
+      return
+    }
 
     if (reducedMotion) {
       camera.position.x = cameraX
@@ -934,7 +1007,7 @@ function CameraRig({ layout, motionRef, reducedMotion, enableGalleryEntrance, ph
       return
     }
 
-    const targetDolly = Math.min(Math.abs(velocity) * 0.55, 1)
+    const targetDolly = enable3DCarousel ? Math.min(Math.abs(velocity) * 0.55, 1) : 0
     const damping = targetDolly > dollyRef.current ? 9 : 3.25
 
     dollyRef.current = THREE.MathUtils.damp(dollyRef.current, targetDolly, damping, delta)
@@ -1015,6 +1088,7 @@ function WebGLGallery({
   onCycleWidthChange,
   randomizePhotoOrder,
   useOriginalPhotoAspectRatio,
+  enable3DCarousel,
   motionRef,
   onStoryChange,
   activeStorySlug,
@@ -1042,13 +1116,14 @@ function WebGLGallery({
   )
   const visibleImages = useMemo(() => displayImages.filter((entry) => matchesStoryFilter(entry.story, filter)), [displayImages, filter])
   const layout = useMemo(() => {
-    const result = createGalleryLayout(visibleImages, useOriginalPhotoAspectRatio)
+    const result = createGalleryLayout(visibleImages, useOriginalPhotoAspectRatio, enable3DCarousel)
     result.items = result.items.map((item, index) => ({ ...item, textureIndex: displayImages.indexOf(visibleImages[index]) }))
     return result
-  }, [displayImages, visibleImages, useOriginalPhotoAspectRatio])
+  }, [displayImages, visibleImages, useOriginalPhotoAspectRatio, enable3DCarousel])
   useLayoutEffect(() => {
+    motionRef.current.galleryLayoutChanged = true
     onCycleWidthChange(layout.cycleWidth)
-  }, [layout.cycleWidth, onCycleWidthChange])
+  }, [layout, motionRef, onCycleWidthChange])
   const filterKey = storyFilterKey(filter)
   const previousFilterKey = useRef(filterKey)
   useLayoutEffect(() => {
@@ -1123,9 +1198,9 @@ function WebGLGallery({
   return (
     <Canvas
       className="gallery-canvas"
-      camera={{ fov: 42, near: 0.1, far: 100, position: [0, 0, CAMERA_Z + (enableGalleryEntrance && !reducedMotion ? ENTRANCE_CAMERA_OFFSET : 0)] }}
-      // A 1× mobile canvas is considerably lighter on high-density phones.
-      dpr={compactViewport ? 1 : [1, 1.25]}
+      camera={{ fov: GALLERY_FOV, near: 0.1, far: 100, position: [0, 0, CAMERA_Z + (enableGalleryEntrance && !reducedMotion ? ENTRANCE_CAMERA_OFFSET : 0)] }}
+      // Render mobile overlays at device density, capped at 2× to bound GPU cost.
+      dpr={compactViewport ? [1, 2] : [1, 1.25]}
       gl={{
         alpha: true,
         antialias: !compactViewport,
@@ -1133,12 +1208,16 @@ function WebGLGallery({
       }}
       // Clicking empty space closes the currently selected photograph.
       onPointerMissed={() => {
-        if (!motionRef.current.suppressNextClick) setSelectedKey(null)
+        if (!motionRef.current.suppressNextClick && !motionRef.current.stopOnlyTap) {
+          motionRef.current.tapPreviewKey = null
+          setSelectedKey(null)
+        }
       }}
     >
       <CanvasSizeSync />
       <CameraRig
         layout={layout}
+        enable3DCarousel={enable3DCarousel}
         motionRef={motionRef}
         reducedMotion={reducedMotion}
         enableGalleryEntrance={enableGalleryEntrance}
@@ -1150,14 +1229,15 @@ function WebGLGallery({
           layout={layout}
           selectedKey={null}
           setSelectedKey={setSelectedKey}
-          onFocusPlane={(worldX, cycleWidth) => motionRef.current.focusPlane?.(worldX, cycleWidth)}
+          onFocusPlane={(worldX, cycleWidth, options) => motionRef.current.focusPlane?.(worldX, cycleWidth, options)}
           focusPointRef={focusPointRef}
           reducedMotion={reducedMotion}
-          enablePhotoFloating={enablePhotoFloating}
-          enablePhotoHover={enablePhotoHover}
+          compactViewport={compactViewport}
+          enablePhotoFloating={enable3DCarousel && enablePhotoFloating}
+          enablePhotoHover={enable3DCarousel && enablePhotoHover}
           enablePhotoHoverLightening={enablePhotoHoverLightening}
-          enableStoryTitleOnHover={enableStoryTitleOnHover}
-          enableDepthDarkening={enableDepthDarkening}
+          enableStoryTitleOnHover={compactViewport || enableStoryTitleOnHover}
+          enableDepthDarkening={enable3DCarousel && enableDepthDarkening}
           backgroundOverlayOpacity={backgroundOverlayOpacity}
           enableScrollMotionBlur={enableScrollMotionBlur}
           enableCarouselEdgeFade={enableCarouselEdgeFade}
@@ -1169,7 +1249,7 @@ function WebGLGallery({
       </Suspense>
       {/* Mobile skips the expensive depth-of-field pass. Scroll motion blur is
           controlled separately and runs inside each photograph's material. */}
-      {enableDepthOfField && !compactViewport && (
+      {enable3DCarousel && enableDepthOfField && !compactViewport && (
         <EffectComposer multisampling={0}>
           <GalleryDepthOfField
             selectedKey={null}
@@ -1192,8 +1272,14 @@ export default function Scene({
   introDuration,
   randomizePhotoOrder,
   useOriginalPhotoAspectRatio = false,
-  enableAutoScroll = false,
-  autoScrollSpeed = DEFAULT_AUTO_SCROLL_SPEED,
+  enable3DCarouselDesktop = true,
+  enable3DCarouselMobile = true,
+  enableAutoScrollDesktop = false,
+  autoScrollSpeedDesktop = DEFAULT_AUTO_SCROLL_SPEED,
+  enableAutoScrollMobile = false,
+  autoScrollSpeedMobile = DEFAULT_AUTO_SCROLL_SPEED,
+  mobileSwipeSensitivity = DEFAULT_MOBILE_SWIPE_SENSITIVITY,
+  enableMobileStoryCarousel = true,
   enablePhotoFloating = true,
   enablePhotoHover = true,
   enablePhotoHoverLightening = true,
@@ -1234,19 +1320,21 @@ export default function Scene({
     selectStory(story)
   }, [selectStory, filter])
   const setStoryPresence = useCallback((present, slug) => {
-    if (!present) motionRef.current.restoreStoryCover?.(motionRef.current.storySlug)
+    if (!present && !motionRef.current.mobileStoryExit) motionRef.current.restoreStoryCover?.(motionRef.current.storySlug)
     motionRef.current.storyOpen = present
     motionRef.current.storySlug = present ? slug : null
     if (!present) {
       motionRef.current.storyLeaving = false
       motionRef.current.storyBridgeReady = false
+      motionRef.current.mobileStoryExit = false
     }
     motionRef.current.autoScrollPaused = present
     motionRef.current.setGalleryPaused?.(present)
   }, [])
   const setStoryTransition = useCallback((state) => {
     Object.assign(motionRef.current, state)
-    if (motionRef.current.storyLeaving && state.storyBridgeReady === false) {
+    if (state.mobileStoryExit) motionRef.current.hideGalleryPhotos?.()
+    if (motionRef.current.storyLeaving && !motionRef.current.mobileStoryExit && state.storyBridgeReady === false) {
       motionRef.current.restoreStoryCover?.(motionRef.current.storySlug)
     }
   }, [])
@@ -1266,7 +1354,12 @@ export default function Scene({
   const resolvedBackgroundOverlayOpacity = Number.isFinite(parsedBackgroundOverlayOpacity)
     ? THREE.MathUtils.clamp(parsedBackgroundOverlayOpacity, 0, 1)
     : DEFAULT_BACKGROUND_OVERLAY_OPACITY
-  const parsedAutoScrollSpeed = Number(autoScrollSpeed)
+  const enableAutoScroll = compactViewport ? enableAutoScrollMobile : enableAutoScrollDesktop
+  const parsedSwipeSensitivity = Number(mobileSwipeSensitivity)
+  const resolvedSwipeSensitivity = Number.isFinite(parsedSwipeSensitivity) && parsedSwipeSensitivity > 0
+    ? THREE.MathUtils.clamp(parsedSwipeSensitivity, MIN_MOBILE_SWIPE_SENSITIVITY, MAX_MOBILE_SWIPE_SENSITIVITY)
+    : DEFAULT_MOBILE_SWIPE_SENSITIVITY
+  const parsedAutoScrollSpeed = Number(compactViewport ? autoScrollSpeedMobile : autoScrollSpeedDesktop)
   const resolvedAutoScrollSpeed = Number.isFinite(parsedAutoScrollSpeed)
     ? THREE.MathUtils.clamp(
       parsedAutoScrollSpeed,
@@ -1373,6 +1466,7 @@ export default function Scene({
     if (!wrapper || !content) return undefined
 
     const scrollStrength = getGalleryScrollStrength(compactViewport)
+    const directTouch = createDirectTouch()
     motionRef.current.scrollStrength = scrollStrength
     const sizeScrollContent = () => {
       const cycleWidth = motionRef.current.cycleWidth ?? 1
@@ -1387,7 +1481,7 @@ export default function Scene({
       // Resize through our observer so Lenis resets retain the camera position.
       autoResize: false,
       orientation: 'horizontal',
-      gestureOrientation: 'both',
+      gestureOrientation: compactViewport ? 'horizontal' : 'both',
       smoothWheel: !reducedMotion,
       syncTouch: !reducedMotion,
       infinite: true,
@@ -1398,10 +1492,14 @@ export default function Scene({
       easing: (progress) => 1 - Math.pow(1 - progress, 3),
       // Keep phone drags deliberate, then let release momentum settle slowly.
       // Touch inertia uses syncTouchLerp rather than the wheel's lerp above.
-      touchMultiplier: compactViewport ? 0.35 : 1,
-      syncTouchLerp: compactViewport ? TOUCH_INERTIA_LERP : 0.075,
-      touchInertiaExponent: compactViewport ? 1.6 : 1.7,
+      ...(compactViewport ? { syncTouch: false, touchMultiplier: 1, duration: undefined, easing: undefined } : {
+        touchMultiplier: 1,
+        syncTouchLerp: 0.075,
+        touchInertiaExponent: 1.7,
+      }),
       wheelMultiplier: 0.25,
+      // Mobile finger movement is handled directly in screen space below.
+      virtualScroll: ({ event }) => !(compactViewport && event.type.includes('touch')),
     })
     motionRef.current.resizeGallery = () => {
       const previousScroll = lenis.animatedScroll
@@ -1414,6 +1512,10 @@ export default function Scene({
     wrapperResizeObserver.observe(wrapper)
 
     motionRef.current.setGalleryPaused = (paused) => {
+      if (paused) {
+        directTouch.cancel()
+        motionRef.current.directTouchActive = false
+      }
       const previousScroll = lenis.animatedScroll
       paused ? lenis.stop() : lenis.start()
       autoScrollOffset += previousScroll - lenis.animatedScroll
@@ -1438,50 +1540,60 @@ export default function Scene({
       motionRef.current.clearSelection?.()
       autoScrollResumeAt = performance.now() + AUTO_SCROLL_MANUAL_PAUSE_MS
     }
-    const touchMotion = { lastTime: null, velocity: 0 }
-    const trackTouchMotion = ({ deltaX, deltaY, event }) => {
-      if (event.type === 'touchstart') {
-        const previousScroll = lenis.animatedScroll
-        // syncTouch resets Lenis after this callback. Retain the unwrapped
-        // position when switching from wheel input to a finger gesture.
-        queueMicrotask(() => {
-          autoScrollOffset += previousScroll - lenis.animatedScroll
-          updateMotion()
-        })
-        touchMotion.lastTime = event.timeStamp
-        touchMotion.velocity = 0
-      } else if (event.type === 'touchmove') {
-        const elapsed = event.timeStamp - touchMotion.lastTime
-        const distance = Math.abs(deltaY) > Math.abs(deltaX) ? deltaY : deltaX
-        if (touchMotion.lastTime !== null && elapsed > 0) {
-          // Deltas already include the touch multiplier. Measure time rather
-          // than frame velocity so 60 Hz and 120 Hz phones release consistently.
-          touchMotion.velocity = distance / elapsed
-        }
-        touchMotion.lastTime = event.timeStamp
+    const handleTouchStart = (event) => {
+      if (!compactViewport || lenis.isStopped || lenis.isLocked) return
+      if (event.touches.length !== 1) { handleTouchCancel(); return }
+      const scroll = motionRef.current.scroll
+      // Stop any camera-centering animation or old throw without reading the
+      // rounded DOM position back into the visible camera coordinate.
+      lenis.scrollTo(lenis.animatedScroll, { immediate: true })
+      autoScrollOffset = scroll - lenis.animatedScroll
+      autoScrollVelocity = 0
+      const scale = getGalleryScreenScale(
+        motionRef.current.viewportHeight || window.innerHeight,
+        motionRef.current.cameraZ ?? CAMERA_Z,
+        motionRef.current.touchPlaneZ ?? GALLERY_FOREGROUND_Z,
+      )
+      directTouch.start(event.touches[0].clientX, event.timeStamp, scroll, scale)
+      // Preserve this through touchend and its synthesized click. The next
+      // touchstart resets it, so a deliberate second tap can select a photo.
+      motionRef.current.stopOnlyTap = directTouch.interruptedMomentum
+      motionRef.current.directTouchActive = true
+      autoScrollResumeAt = performance.now() + AUTO_SCROLL_MANUAL_PAUSE_MS
+      updateMotion()
+    }
+    const handleTouchMove = (event) => {
+      if (!directTouch.active) return
+      if (event.touches.length !== 1) { handleTouchCancel(); return }
+      if (event.cancelable) event.preventDefault()
+      const scroll = directTouch.move(event.touches[0].clientX, event.timeStamp)
+      autoScrollOffset = scroll - lenis.animatedScroll
+      if (directTouch.distance > 0) motionRef.current.tapPreviewKey = null
+      if (directTouch.distance > DRAG_ACTIVATION_DISTANCE) {
+        motionRef.current.isDragging = true
+        motionRef.current.suppressNextClick = true
       }
+      updateMotion()
     }
     const handleTouchEnd = (event) => {
-      if (
-        !compactViewport || reducedMotion || lenis.isStopped || lenis.isLocked
-        || !event.lenisStopPropagation || touchMotion.lastTime === null
-      ) return
-
-      // Allow for the normal gap between the final move and lift events;
-      // only reduce momentum when the finger actually pauses before release.
-      const releaseDelay = Math.max(event.timeStamp - touchMotion.lastTime - 32, 0)
-      const velocity = touchMotion.velocity * Math.exp(-releaseDelay / 90)
-      // Replace Lenis's power-based throw after it handles touchend. A longer
-      // decay needs more travel, otherwise the first frame loses most speed.
-      lenis.scrollTo(lenis.animatedScroll + velocity / TOUCH_INERTIA_DECAY_PER_MS, {
-        programmatic: false,
-        lerp: TOUCH_INERTIA_LERP,
-      })
-      touchMotion.lastTime = null
-      touchMotion.velocity = 0
+      if (!directTouch.active) return
+      const stoppingTap = motionRef.current.stopOnlyTap && directTouch.distance <= DRAG_ACTIVATION_DISTANCE
+      directTouch.end(event.timeStamp, reducedMotion || stoppingTap)
+      finishTouch()
+    }
+    const handleTouchCancel = () => {
+      if (!compactViewport) return
+      directTouch.cancel()
+      finishTouch()
+    }
+    const finishTouch = () => {
+      motionRef.current.directTouchActive = false
+      motionRef.current.touchPlaneZ = null
+      motionRef.current.isDragging = false
+      window.clearTimeout(suppressClickTimer)
+      suppressClickTimer = window.setTimeout(() => { motionRef.current.suppressNextClick = false }, 0)
       autoScrollResumeAt = performance.now() + AUTO_SCROLL_MANUAL_PAUSE_MS
     }
-    lenis.on('virtual-scroll', trackTouchMotion)
     const handlePointerMove = (event) => {
       if (event.pointerType && event.pointerType !== 'mouse') return
       if (window.innerWidth <= 0) return
@@ -1517,6 +1629,7 @@ export default function Scene({
       ) return
 
       dragState.pointerId = event.pointerId
+      motionRef.current.stopOnlyTap = false
       dragState.startX = event.clientX
       dragState.lastX = event.clientX
       dragState.lastTime = event.timeStamp
@@ -1609,8 +1722,10 @@ export default function Scene({
     const handleDragEnd = (event) => finishDrag(event, true)
     const handleDragCancel = (event) => finishDrag(event, false)
     wrapper.addEventListener('wheel', handleManualScroll, { passive: true })
-    wrapper.addEventListener('touchmove', handleManualScroll, { passive: true })
+    wrapper.addEventListener('touchstart', handleTouchStart, { passive: true })
+    wrapper.addEventListener('touchmove', handleTouchMove, { passive: false })
     wrapper.addEventListener('touchend', handleTouchEnd, { passive: true })
+    wrapper.addEventListener('touchcancel', handleTouchCancel, { passive: true })
     wrapper.addEventListener('pointerdown', handleDragStart)
     wrapper.addEventListener('pointermove', handleDragMove)
     wrapper.addEventListener('pointerup', handleDragEnd)
@@ -1632,22 +1747,27 @@ export default function Scene({
     }
 
     motionRef.current.resetGallery = () => {
+      directTouch.cancel()
+      motionRef.current.directTouchActive = false
       autoScrollOffset = 0
       autoScrollVelocity = 0
       lenis.scrollTo(0, { immediate: true, force: true })
       updateMotion()
     }
-    motionRef.current.focusPlane = (worldX, cycleWidth) => {
+    motionRef.current.focusPlane = (worldX, cycleWidth, { pauseAutoScroll = true, onComplete } = {}) => {
+      directTouch.cancel()
+      motionRef.current.directTouchActive = false
       // Convert a photograph's 3D x position into the matching scroll position.
-      motionRef.current.autoScrollPaused = true
+      if (pauseAutoScroll) motionRef.current.autoScrollPaused = true
       const targetScroll = getGalleryFocusScroll(
         lenis.animatedScroll + autoScrollOffset, worldX, cycleWidth, scrollStrength,
       ) - autoScrollOffset
       lenis.scrollTo(targetScroll, {
         programmatic: false,
-        duration: reducedMotion ? 0 : 1.1,
+        duration: reducedMotion ? 0 : 0.5,
         immediate: reducedMotion,
         easing: (progress) => 1 - Math.pow(1 - progress, 4),
+        onComplete,
       })
     }
 
@@ -1667,9 +1787,16 @@ export default function Scene({
         ? 0
         : Math.min((time - previousFrameTime) / 1000, 0.05)
       previousFrameTime = time
+      if (directTouch.active || directTouch.momentum) {
+        const previousScroll = motionRef.current.scroll
+        autoScrollOffset = directTouch.advance(time) - lenis.animatedScroll
+        autoScrollVelocity = directTouch.active ? 0 : directTouch.scroll - previousScroll
+      }
 
       if (
         enableAutoScroll
+        && !directTouch.active && !directTouch.momentum
+        && !motionRef.current.tapPreviewKey
         && !reducedMotion
         && !motionRef.current.autoScrollPaused
         && dragState.pointerId === null
@@ -1684,7 +1811,7 @@ export default function Scene({
           * deltaSeconds
         autoScrollOffset += autoScrollDelta
         autoScrollVelocity = autoScrollDelta
-      } else {
+      } else if (!directTouch.active && !directTouch.momentum) {
         autoScrollVelocity = 0
       }
 
@@ -1701,8 +1828,10 @@ export default function Scene({
       cancelAnimationFrame(layoutSyncFrame)
       wrapperResizeObserver.disconnect()
       wrapper.removeEventListener('wheel', handleManualScroll)
-      wrapper.removeEventListener('touchmove', handleManualScroll)
+      wrapper.removeEventListener('touchstart', handleTouchStart)
+      wrapper.removeEventListener('touchmove', handleTouchMove)
       wrapper.removeEventListener('touchend', handleTouchEnd)
+      wrapper.removeEventListener('touchcancel', handleTouchCancel)
       wrapper.removeEventListener('pointerdown', handleDragStart)
       wrapper.removeEventListener('pointermove', handleDragMove)
       wrapper.removeEventListener('pointerup', handleDragEnd)
@@ -1711,14 +1840,16 @@ export default function Scene({
       document.documentElement.removeEventListener('mouseleave', handlePointerLeave)
       window.clearTimeout(suppressClickTimer)
       motionRef.current.isDragging = false
+      motionRef.current.directTouchActive = false
       motionRef.current.suppressNextClick = false
+      motionRef.current.stopOnlyTap = false
       motionRef.current.focusPlane = null
       motionRef.current.resetGallery = null
       motionRef.current.resizeGallery = null
       motionRef.current.setGalleryPaused = null
       lenis.destroy()
     }
-  }, [compactViewport, enableAutoScroll, reducedMotion, resolvedAutoScrollSpeed])
+  }, [compactViewport, enableAutoScroll, reducedMotion, resolvedAutoScrollSpeed, resolvedSwipeSensitivity])
 
   return (
     <div className="gallery-runtime">
@@ -1744,6 +1875,8 @@ export default function Scene({
       )}
       {visibleStories.length === 0 && <p className="gallery-empty">No stories match this credit.</p>}
       <StoryViewer
+        enableMobileStoryCarousel={enableMobileStoryCarousel}
+        mobileSwipeSensitivity={resolvedSwipeSensitivity}
         story={activeStory}
         filter={filter}
         onFilter={selectFilter}
@@ -1767,6 +1900,7 @@ export default function Scene({
               onCycleWidthChange={updateCycleWidth}
               randomizePhotoOrder={randomizePhotoOrder}
               useOriginalPhotoAspectRatio={useOriginalPhotoAspectRatio}
+              enable3DCarousel={compactViewport ? enable3DCarouselMobile : enable3DCarouselDesktop}
               motionRef={motionRef}
               onStoryChange={openStory}
               activeStorySlug={activeStory?.slug}

@@ -164,9 +164,15 @@ const introDuration = animateSubhead
         transition:persist-props
         introDuration={introDuration}
         randomizePhotoOrder={layoutSettings.randomizePhotoOrder}
+        enable3DCarouselDesktop={layoutSettings.enable3DCarouselDesktop !== false}
+        enable3DCarouselMobile={layoutSettings.enable3DCarouselMobile !== false}
         useOriginalPhotoAspectRatio={useOriginalPhotoAspectRatio}
-        enableAutoScroll={scrollingSettings.enableAutoScroll === true}
-        autoScrollSpeed={scrollingSettings.autoScrollSpeed}
+        enableAutoScrollDesktop={(scrollingSettings.enableAutoScrollDesktop ?? scrollingSettings.enableAutoScroll) === true}
+        autoScrollSpeedDesktop={scrollingSettings.autoScrollSpeedDesktop ?? scrollingSettings.autoScrollSpeed}
+        enableAutoScrollMobile={(scrollingSettings.enableAutoScrollMobile ?? scrollingSettings.enableAutoScroll) === true}
+        autoScrollSpeedMobile={scrollingSettings.autoScrollSpeedMobile ?? scrollingSettings.autoScrollSpeed}
+        mobileSwipeSensitivity={scrollingSettings.mobileSwipeSensitivity}
+        enableMobileStoryCarousel={storyViewerSettings.enableMobileStoryCarousel !== false}
         enablePhotoFloating={photoMotionSettings.enablePhotoFloating !== false}
         enablePhotoHover={photoMotionSettings.enablePhotoHover !== false}
         enablePhotoHoverLightening={photoMotionSettings.enablePhotoHoverLightening !== false}

@@ -8,9 +8,15 @@ export default function App({
   initialStorySlug,
   introDuration,
   randomizePhotoOrder,
+  enable3DCarouselDesktop,
+  enable3DCarouselMobile,
   useOriginalPhotoAspectRatio,
-  enableAutoScroll,
-  autoScrollSpeed,
+  enableAutoScrollDesktop,
+  autoScrollSpeedDesktop,
+  enableAutoScrollMobile,
+  autoScrollSpeedMobile,
+  mobileSwipeSensitivity,
+  enableMobileStoryCarousel,
   enablePhotoFloating,
   enablePhotoHover,
   enablePhotoHoverLightening,
@@ -30,9 +36,15 @@ export default function App({
       initialStorySlug={initialStorySlug}
       introDuration={introDuration}
       randomizePhotoOrder={randomizePhotoOrder}
+      enable3DCarouselDesktop={enable3DCarouselDesktop}
+      enable3DCarouselMobile={enable3DCarouselMobile}
       useOriginalPhotoAspectRatio={useOriginalPhotoAspectRatio}
-      enableAutoScroll={enableAutoScroll}
-      autoScrollSpeed={autoScrollSpeed}
+      enableAutoScrollDesktop={enableAutoScrollDesktop}
+      autoScrollSpeedDesktop={autoScrollSpeedDesktop}
+      enableAutoScrollMobile={enableAutoScrollMobile}
+      autoScrollSpeedMobile={autoScrollSpeedMobile}
+      mobileSwipeSensitivity={mobileSwipeSensitivity}
+      enableMobileStoryCarousel={enableMobileStoryCarousel}
       enablePhotoFloating={enablePhotoFloating}
       enablePhotoHover={enablePhotoHover}
       enablePhotoHoverLightening={enablePhotoHoverLightening}

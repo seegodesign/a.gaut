@@ -266,6 +266,18 @@ collections:
         file: /src/content/gallery/layout.json
         format: json
         fields:
+          - name: enable3DCarouselDesktop
+            label: 3D Carousel — Desktop
+            widget: boolean
+            default: true
+            required: false
+            hint: Use multiple depth lanes above 900px. Turn off for a flat, centered row. Swipe inertia stays the same.
+          - name: enable3DCarouselMobile
+            label: 3D Carousel — Mobile
+            widget: boolean
+            default: true
+            required: false
+            hint: Use multiple depth lanes at 900px and below. Turn off for a flat, centered row. Swipe inertia stays the same.
           - name: randomizePhotoOrder
             label: Randomize Story Order
             widget: boolean
@@ -295,14 +307,14 @@ collections:
         file: /src/content/gallery/scrolling.json
         format: json
         fields:
-          - name: enableAutoScroll
-            label: Auto-Scroll Gallery
+          - name: enableAutoScrollDesktop
+            label: Auto-Scroll — Desktop
             widget: boolean
             default: false
             required: false
-            hint: Let the mouse position control automatic gallery movement. The left and right sides set direction, and distance from the center sets speed.
-          - name: autoScrollSpeed
-            label: Auto-Scroll Speed
+            hint: Enable automatic gallery movement above 900px. Mouse position controls direction and speed.
+          - name: autoScrollSpeedDesktop
+            label: Auto-Scroll Speed — Desktop
             widget: number
             value_type: int
             default: 48
@@ -311,6 +323,32 @@ collections:
             step: 1
             required: false
             hint: Maximum horizontal speed in pixels per second when the mouse is near either edge. Higher values move the gallery faster.
+          - name: enableAutoScrollMobile
+            label: Auto-Scroll — Mobile
+            widget: boolean
+            default: false
+            required: false
+            hint: Enable automatic gallery movement at 900px and below. Pauses during swipes and inertia, then resumes after manual movement settles.
+          - name: autoScrollSpeedMobile
+            label: Auto-Scroll Speed — Mobile
+            widget: number
+            value_type: int
+            default: 48
+            min: 5
+            max: 200
+            step: 1
+            required: false
+            hint: Horizontal speed in pixels per second on touch devices. Higher values move the gallery faster.
+          - name: mobileSwipeSensitivity
+            label: Story Swipe Sensitivity — Mobile
+            widget: number
+            value_type: float
+            default: 0.35
+            min: 0.05
+            max: 2
+            step: 0.05
+            required: false
+            hint: How far the mobile story carousel moves per swipe. The homepage tracks finger distance directly at 1:1 and does not use this multiplier.
           - name: enableScrollMotionBlur
             label: Scroll Motion Blur
             widget: boolean
@@ -378,6 +416,12 @@ collections:
         file: /src/content/gallery/story-viewer.json
         format: json
         fields:
+          - name: enableMobileStoryCarousel
+            label: Mobile Story Carousel
+            widget: boolean
+            default: true
+            required: false
+            hint: At 900px and below, scroll photos horizontally with the homepage's smooth motion, inertia, and mobile swipe sensitivity. Turn off to crossfade between photos instead. Desktop keeps crossfades.
           - name: backgroundOverlayOpacity
             label: Background Overlay Opacity
             widget: number

@@ -2,9 +2,12 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { imageQuadTransform, resolveStoryOrigin } from '../lib/storyTransitions.js'
 import { getFilterSearch } from '../lib/storyFilters.js'
 import { imageReady } from '../lib/imageReady.js'
+import MobileStoryCarousel from './MobileStoryCarousel.jsx'
 
 const EXIT_DURATION = 620
 const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)'
+const SWIPE_MIN_DISTANCE = 40
+const TAP_MAX_DISTANCE = 10
 
 function formatDate(value) {
   const date = new Date(value)
@@ -14,7 +17,7 @@ function formatDate(value) {
 
 // Retain the outgoing page until its reverse transition is finished, including
 // when Back/Forward changes the route rather than the visitor using Index.
-export default function StoryViewer({ story, origin, siteTitle, reducedMotion, onClose, onPresenceChange, onTransitionChange, filter, onFilter, returnToCover }) {
+export default function StoryViewer({ story, origin, siteTitle, reducedMotion, onClose, onPresenceChange, onTransitionChange, filter, onFilter, returnToCover, enableMobileStoryCarousel, mobileSwipeSensitivity }) {
   const [retained, setRetained] = useState(story ? { story, origin } : null)
   useEffect(() => {
     if (story) setRetained({ story, origin })
@@ -37,14 +40,27 @@ export default function StoryViewer({ story, origin, siteTitle, reducedMotion, o
       filter={filter}
       onFilter={onFilter}
       returnToCover={returnToCover}
+      enableMobileStoryCarousel={enableMobileStoryCarousel}
+      mobileSwipeSensitivity={mobileSwipeSensitivity}
     />
   )
 }
 
-function StoryPage({ story, origin, siteTitle, reducedMotion, leaving, onClose, onPresenceChange, onTransitionChange, onExitComplete, filter, onFilter, returnToCover }) {
+function StoryPage({ story, origin, siteTitle, reducedMotion, leaving, onClose, onPresenceChange, onTransitionChange, onExitComplete, filter, onFilter, returnToCover, enableMobileStoryCarousel, mobileSwipeSensitivity }) {
   const dialogRef = useRef(null)
   const initialFocusRef = useRef(null)
   const surfaceRef = useRef(null)
+  const carouselNavigationRef = useRef(null)
+  const [mobile, setMobile] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 900px)').matches)
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 900px)')
+    const update = () => setMobile(query.matches)
+    query.addEventListener('change', update)
+    return () => query.removeEventListener('change', update)
+  }, [])
+  const useCarousel = mobile && enableMobileStoryCarousel !== false
+  const swipeRef = useRef(null)
+  const suppressPhotoClickRef = useRef(false)
   const bridgeRef = useRef(null)
   const paperRef = useRef(null)
   const interruptedBridge = useRef(null)
@@ -71,7 +87,52 @@ function StoryPage({ story, origin, siteTitle, reducedMotion, leaving, onClose, 
   // opening transition even if an off-DOM decode is delayed by navigation.
   const displayedFrame = frame ?? { ...entry, index, initial: true }
   const move = (direction) => {
+    if (useCarousel) {
+      if (!leaving) carouselNavigationRef.current?.move(direction)
+      return
+    }
     if (!leaving) setIndex((current) => (current + direction + story.images.length) % story.images.length)
+  }
+  const handlePhotoPointerDown = (event) => {
+    suppressPhotoClickRef.current = false
+    swipeRef.current = null
+    if (event.pointerType !== 'touch' || leaving
+      || !window.matchMedia('(max-width: 900px)').matches) return
+    if (!event.isPrimary) {
+      suppressPhotoClickRef.current = true
+      return
+    }
+    swipeRef.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY }
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+  const handlePhotoPointerMove = (event) => {
+    const swipe = swipeRef.current
+    if (!swipe || swipe.pointerId !== event.pointerId) return
+    if (Math.hypot(event.clientX - swipe.x, event.clientY - swipe.y) > TAP_MAX_DISTANCE) {
+      suppressPhotoClickRef.current = true
+    }
+  }
+  const handlePhotoPointerUp = (event) => {
+    const swipe = swipeRef.current
+    if (!swipe || swipe.pointerId !== event.pointerId) return
+    swipeRef.current = null
+    const deltaX = event.clientX - swipe.x
+    const deltaY = event.clientY - swipe.y
+    if (Math.hypot(deltaX, deltaY) > TAP_MAX_DISTANCE) suppressPhotoClickRef.current = true
+    if (Math.abs(deltaX) >= SWIPE_MIN_DISTANCE && Math.abs(deltaX) > Math.abs(deltaY) * 1.25) {
+      move(deltaX < 0 ? 1 : -1)
+    }
+  }
+  const cancelPhotoSwipe = () => {
+    if (swipeRef.current) suppressPhotoClickRef.current = true
+    swipeRef.current = null
+  }
+  const handlePhotoClick = (event) => {
+    // Touch browsers may emit a click after pointerup; a swipe advances once.
+    // Keyboard activation has no pointer gesture and should always work.
+    if (event.detail !== 0 && suppressPhotoClickRef.current) return
+    if (failed) setAttempt((current) => current + 1)
+    else move(1)
   }
 
   useLayoutEffect(() => {
@@ -104,6 +165,7 @@ function StoryPage({ story, origin, siteTitle, reducedMotion, leaving, onClose, 
   }, [])
 
   useEffect(() => {
+    if (useCarousel) return
     let cancelled = false
     const image = new Image()
     setFailed(false)
@@ -123,7 +185,7 @@ function StoryPage({ story, origin, siteTitle, reducedMotion, leaving, onClose, 
       }
     })
     return () => { cancelled = true }
-  }, [entry, index, attempt])
+  }, [entry, index, attempt, useCarousel])
 
   useEffect(() => {
     if (!previousFrame) return undefined
@@ -173,6 +235,19 @@ function StoryPage({ story, origin, siteTitle, reducedMotion, leaving, onClose, 
         interruptedBridge.current = { transform: style.transform, opacity: style.opacity, filter: style.filter }
       }
       animation?.cancel()
+    }
+    if (leaving && mobile) {
+      // Finish fading the story before allowing the gallery to reveal itself.
+      onTransitionChange({ mobileStoryExit: true, storyBridgeReady: true })
+      setReady(true)
+      setBridgeActive(false)
+      const dialog = dialogRef.current
+      animation = dialog.animate([
+        { opacity: window.getComputedStyle(dialog).opacity },
+        { opacity: 0 },
+      ], { duration: reducedMotion ? 0 : 300, easing: 'ease', fill: 'forwards' })
+      void animation.finished.then(finishExit, () => {})
+      return cleanup
     }
     if (reducedMotion || !capturedSource) {
       fallback()
@@ -251,7 +326,7 @@ function StoryPage({ story, origin, siteTitle, reducedMotion, leaving, onClose, 
     }
     void animate()
     return cleanup
-  }, [leaving, reducedMotion, firstFrameReady, onTransitionChange, onExitComplete, returnToCover])
+  }, [leaving, mobile, reducedMotion, firstFrameReady, onTransitionChange, onExitComplete, returnToCover])
 
   const close = (event) => {
     // Preserve ordinary link behavior for copying/opening the Index in a tab.
@@ -306,7 +381,15 @@ function StoryPage({ story, origin, siteTitle, reducedMotion, leaving, onClose, 
                 type="button"
                 aria-label={`View ${image.alt}`}
                 aria-current={imageIndex === index ? 'true' : undefined}
-                onClick={() => { if (!leaving) setIndex(imageIndex) }}
+                onClick={() => {
+                  if (leaving) return
+                  if (useCarousel) carouselNavigationRef.current?.to(imageIndex)
+                  else setIndex(imageIndex)
+                  if (mobile) dialogRef.current?.scrollTo({
+                    top: 0,
+                    behavior: reducedMotion ? 'instant' : 'smooth',
+                  })
+                }}
               >
                 {/* This story mounts in a closed dialog before showModal(). Load
                     its small thumbnails immediately so visibility checks during
@@ -318,13 +401,28 @@ function StoryPage({ story, origin, siteTitle, reducedMotion, leaving, onClose, 
           <a href={`/${getFilterSearch(filter)}`} onClick={close} className="story-back">BACK</a>
         </aside>
         <figure className="story-photograph">
-          <button
+          {useCarousel ? <MobileStoryCarousel
+            images={story.images}
+            initialIndex={index}
+            surfaceRef={surfaceRef}
+            navigationRef={carouselNavigationRef}
+            reducedMotion={reducedMotion}
+            sensitivity={mobileSwipeSensitivity}
+            leaving={leaving}
+            onIndexChange={setIndex}
+            onReady={firstFrameReady.resolve}
+          /> : <button
             ref={surfaceRef}
             type="button"
             className="story-hero-surface"
             data-has-sequence={story.images.length > 1}
-            onClick={() => failed ? setAttempt((current) => current + 1) : move(1)}
-            aria-label={failed ? 'Retry photograph' : story.images.length > 1 ? 'View next photograph. Use arrow keys to move in either direction.' : 'Photograph'}
+            onPointerDown={handlePhotoPointerDown}
+            onPointerMove={handlePhotoPointerMove}
+            onPointerUp={handlePhotoPointerUp}
+            onPointerCancel={cancelPhotoSwipe}
+            onLostPointerCapture={cancelPhotoSwipe}
+            onClick={handlePhotoClick}
+            aria-label={failed ? 'Retry photograph' : story.images.length > 1 ? 'View next photograph. Swipe left or right on mobile, or use arrow keys to move in either direction.' : 'Photograph'}
           >
             {previousFrame && <img key={`previous-${previousFrame.image}-${previousFrame.index}`} className="story-image-previous" src={previousFrame.image} alt="" />}
             <img
@@ -337,7 +435,7 @@ function StoryPage({ story, origin, siteTitle, reducedMotion, leaving, onClose, 
               onError={() => { setFailed(true); firstFrameReady.resolve() }}
             />
             {failed && <span className="story-image-error" role="status">Photograph unavailable. Click to retry.</span>}
-          </button>
+          </button>}
           <figcaption className="story-image-note">
             <span className="story-count" role="status" aria-live="polite" aria-label={`Photograph ${index + 1} of ${story.images.length}`}>
               {String(index + 1).padStart(2, '0')}<span aria-hidden="true"> / </span>{String(story.images.length).padStart(2, '0')}
