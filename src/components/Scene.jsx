@@ -617,25 +617,25 @@ function GalleryPlanes({
     // browser resize repairs.
     if (!Number.isFinite(camera.aspect) || camera.aspect <= 0) return
 
-    // Work out how wide the view is at the deepest lane, then preload a small
-    // strip on either side. All three loop copies share the same texture.
+    // Cover the actual zoomed-out entrance view, plus a strip on either side.
+    // As the camera moves in, return to the normal lazy-loading window.
+    // All three loop copies share the same texture.
     const halfViewportWidth = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)
-      // The distant entrance camera must not expand the lazy-loading window.
-      * (CAMERA_Z - DEEPEST_LANE_Z)
+      * (Math.max(CAMERA_Z, camera.position.z) - DEEPEST_LANE_Z)
       * camera.aspect
     const loadDistance = halfViewportWidth + TEXTURE_PRELOAD_MARGIN
 
     if (initialPreloadRef.current === null) {
       initialPreloadRef.current = new Set(
         instances
-          .filter((instance) => Math.abs(instance.baseX - camera.position.x) <= loadDistance)
+          .filter((instance) => Math.abs(instance.baseX - camera.position.x) <= loadDistance + instance.width / 2)
           .map((instance) => instance.textureIndex),
       )
       reportPreloadProgress()
     }
 
     instances.forEach((instance) => {
-      if (Math.abs(instance.baseX - camera.position.x) <= loadDistance) {
+      if (Math.abs(instance.baseX - camera.position.x) <= loadDistance + instance.width / 2) {
         requestTexture(instance.textureIndex)
       }
     })
