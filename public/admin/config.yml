@@ -185,6 +185,33 @@ singletons:
         required: false
         hint: A short description of the social share image for accessibility.
 
+  - name: about_page
+    label: About Page
+    icon: person
+    file: /src/content/about.json
+    format: json
+    fields:
+      - name: heading
+        label: Heading
+        widget: string
+        default: About
+      - name: photo
+        label: Bio Photo
+        widget: image
+        hint: Upload or select a portrait. Shown to the left of the biography on desktop and above it on mobile.
+      - name: photoAlt
+        label: Photo Alt Text
+        widget: string
+        hint: A short description of the bio photo for screen readers.
+      - name: bio
+        label: Biography
+        widget: text
+        hint: Separate paragraphs with a blank line. Text is displayed as plain text.
+      - name: seoDescription
+        label: Search Description
+        widget: text
+        hint: A short summary used in search results and social previews for the About page.
+
   - name: contact_page
     label: Contact Page
     icon: contact_page

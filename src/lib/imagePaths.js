@@ -1,6 +1,6 @@
 const optimizableUploadPattern = /\.(?:avif|jpe?g|png|tiff?|webp)$/i
 
-// CMS content keeps its original `/uploads/...` path. The gallery alone calls
+// CMS content keeps its original `/uploads/...` path. Public-facing images call
 // this helper to use the AVIF mirror generated before Astro starts building.
 export function getOptimizedUploadPath(sourcePath) {
   if (

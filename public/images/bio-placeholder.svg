@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1000" width="800" height="1000">
+  <rect width="800" height="1000" fill="#e9e8e3"/>
+  <circle cx="400" cy="345" r="100" fill="#cfcec7"/>
+  <path d="M180 730v-70a220 220 0 0 1 440 0v70Z" fill="#cfcec7"/>
+  <text x="400" y="870" text-anchor="middle" font-family="Arial, sans-serif" font-size="22" letter-spacing="4" fill="#74736d">BIO PHOTO</text>
+</svg>

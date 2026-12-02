@@ -108,8 +108,13 @@ CMS content is split by responsibility:
   titles and tap hints on high-density screens.
 - `src/content/seo-social.json`: search metadata and social sharing image.
 - `src/content/contact.json`: representation and contact-page details.
+- `src/content/about.json`: About page heading, biography, bio photo and alt
+  text, and search description. The photo appears on the left with text on the
+  right; on phones the photo appears above the text. Separate biography
+  paragraphs with a blank line. Replace the initial placeholder using Bio Photo
+  in the CMS; uploaded photos use the generated AVIF version.
 
-In Sveltia, Site Identity, Appearance, Search & Sharing, and Contact Page are singleton
+In Sveltia, Site Identity, Appearance, Search & Sharing, About Page, and Contact Page are singleton
 pages. Stories is an entry collection: create a story, choose its cover, add
 credits, and upload or select multiple gallery images at once. Drag the selected
 images to arrange them. The Gallery Settings collection has five separate pages:
