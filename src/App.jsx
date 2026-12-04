@@ -7,6 +7,7 @@ export default function App({
   siteTitle,
   initialStorySlug,
   introDuration,
+  enableTitleLoadingMask,
   randomizePhotoOrder,
   enable3DCarouselDesktop,
   enable3DCarouselMobile,
@@ -35,6 +36,7 @@ export default function App({
       siteTitle={siteTitle}
       initialStorySlug={initialStorySlug}
       introDuration={introDuration}
+      enableTitleLoadingMask={enableTitleLoadingMask}
       randomizePhotoOrder={randomizePhotoOrder}
       enable3DCarouselDesktop={enable3DCarouselDesktop}
       enable3DCarouselMobile={enable3DCarouselMobile}

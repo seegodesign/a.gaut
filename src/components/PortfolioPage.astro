@@ -55,6 +55,7 @@ const subhead = site.subhead?.trim()
 // Default to enabled so CMS documents created before this setting retain the
 // existing character reveal.
 const animateSubhead = site.animateSubhead !== false
+const enableTitleLoadingMask = site.enableTitleLoadingMask !== false
 const introStartDelay = 180
 const introCharacterDelay = 55
 const introCharacterDuration = 480
@@ -114,7 +115,7 @@ const introDuration = animateSubhead
       <div class="studio-noise" aria-hidden="true"></div>
 
       <!-- React updates only this title's preload mask; the H1 is static HTML. -->
-      <h1 class="brand-signature" data-title={headline} transition:persist="portfolio-title">{headline}</h1>
+      <h1 class="brand-signature" data-title={enableTitleLoadingMask ? headline : undefined} transition:persist="portfolio-title">{headline}</h1>
 
       <SiteNavigation />
 
@@ -148,6 +149,7 @@ const introDuration = animateSubhead
         transition:persist="portfolio-gallery"
         transition:persist-props
         introDuration={introDuration}
+        enableTitleLoadingMask={enableTitleLoadingMask}
         randomizePhotoOrder={layoutSettings.randomizePhotoOrder}
         enable3DCarouselDesktop={layoutSettings.enable3DCarouselDesktop !== false}
         enable3DCarouselMobile={layoutSettings.enable3DCarouselMobile !== false}

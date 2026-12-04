@@ -76,7 +76,9 @@ for authentication details.
 CMS content is split by responsibility:
 
 - `src/content/site.json`: site title, optional homepage headline, gallery
-  subhead and its animation setting, and Instagram URL.
+  subhead and its animation setting, title loading indicator mask, and Instagram
+  URL. The title mask defaults to enabled; disabling it shows the title in black
+  immediately while gallery photos continue loading normally.
 - `src/content/appearance.json`: site-wide Google Font selection plus shared
   background gradient colors and opacity.
 - `src/content/stories/*.json`: one document per story, including title, stable

@@ -46,6 +46,12 @@ singletons:
         default: true
         required: false
         hint: Reveal the subhead one character at a time when the gallery loads. Turn this off to show it immediately.
+      - name: enableTitleLoadingMask
+        label: Title Loading Indicator Mask
+        widget: boolean
+        default: true
+        required: false
+        hint: Fill the site title from gray to black as gallery photos load. Turn this off to show the title in black immediately.
       - name: instagramUrl
         label: Instagram URL
         widget: string

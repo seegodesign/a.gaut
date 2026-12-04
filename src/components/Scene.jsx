@@ -1270,6 +1270,7 @@ export default function Scene({
   siteTitle,
   initialStorySlug = null,
   introDuration,
+  enableTitleLoadingMask = true,
   randomizePhotoOrder,
   useOriginalPhotoAspectRatio = false,
   enable3DCarouselDesktop = true,
@@ -1405,6 +1406,11 @@ export default function Scene({
       return undefined
     }
 
+    if (!enableTitleLoadingMask) {
+      setPreloadVisualComplete(true)
+      return undefined
+    }
+
     // Match the clip-path transition in styles.css so the photographs begin
     // fading in on the same frame that the progress fill reaches its end.
     const completionTimer = window.setTimeout(
@@ -1413,7 +1419,7 @@ export default function Scene({
     )
 
     return () => window.clearTimeout(completionTimer)
-  }, [reducedMotion, visiblePreloadProgress])
+  }, [enableTitleLoadingMask, reducedMotion, visiblePreloadProgress])
 
   useEffect(() => {
     if (reducedMotion) {
@@ -1431,12 +1437,13 @@ export default function Scene({
   }, [introDuration, reducedMotion])
 
   useEffect(() => {
+    if (!enableTitleLoadingMask) return
     // Astro owns the semantic H1. React only updates its black preload mask.
     document.querySelector('.brand-signature[data-title]')?.style.setProperty(
       '--preload-remainder',
       `${(1 - visiblePreloadProgress) * 100}%`,
     )
-  }, [visiblePreloadProgress])
+  }, [enableTitleLoadingMask, visiblePreloadProgress])
 
   useEffect(() => () => {
     document.querySelector('.brand-signature[data-title]')

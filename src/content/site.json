@@ -3,5 +3,6 @@
   "headline": "",
   "subhead": "",
   "animateSubhead": false,
+  "enableTitleLoadingMask": false,
   "instagramUrl": "https://www.instagram.com/a_gaut"
 }
