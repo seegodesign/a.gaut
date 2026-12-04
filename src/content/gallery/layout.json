@@ -4,5 +4,5 @@
   "randomizePhotoOrder": false,
   "useOriginalPhotoAspectRatio": true,
   "enableCarouselEdgeFade": false,
-  "enableGalleryEntrance": true
+  "enableGalleryEntrance": false
 }
