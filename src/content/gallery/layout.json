@@ -1,5 +1,5 @@
 {
-  "enable3DCarouselDesktop": true,
+  "enable3DCarouselDesktop": false,
   "enable3DCarouselMobile": false,
   "randomizePhotoOrder": false,
   "useOriginalPhotoAspectRatio": true,
